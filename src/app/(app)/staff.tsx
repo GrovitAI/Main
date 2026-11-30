@@ -33,6 +33,7 @@ import { useResponsive } from '@/lib/pos/useResponsive';
 import { KeyboardAvoider } from '@/components/ui/KeyboardAvoider';
 import { PhoneScreenHeader } from '@/components/phone/PhoneScreenHeader';
 import { confirmAction, notify } from '@/lib/pos/dialogs';
+import { PASSWORD_HINT, passwordProblem } from '@/lib/pos/password-rules';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -169,7 +170,8 @@ export default function StaffScreen() {
   const validate = (): boolean => {
     if (!form.name.trim()) { setFormError('Name is required.'); return false; }
     if (mode === 'new' && !form.email.trim()) { setFormError('Email is required.'); return false; }
-    if (mode === 'new' && form.password.length < 6) { setFormError('Password must be at least 6 characters.'); return false; }
+    const weak = mode === 'new' ? passwordProblem(form.password) : null;
+    if (weak) { setFormError(weak); return false; }
     if (!form.branch_id) { setFormError('Please select a branch.'); return false; }
     return true;
   };
@@ -350,7 +352,7 @@ export default function StaffScreen() {
                   style={[styles.fieldText, { flex: 1 }]}
                   value={form.password}
                   onChangeText={(v) => setForm({ ...form, password: v })}
-                  placeholder="Min 6 characters"
+                  placeholder={PASSWORD_HINT}
                   placeholderTextColor="#94a3b8"
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"

@@ -66,8 +66,10 @@ async function main(): Promise<void> {
   await mkdir(join(apiRoot, 'api', 'staff'), { recursive: true });
   await mkdir(join(apiRoot, 'api', 'public'), { recursive: true });
   await mkdir(join(apiRoot, 'src', 'lib', 'server'), { recursive: true });
+  await mkdir(join(apiRoot, 'src', 'lib', 'pos'), { recursive: true });
   await cp(join(root, 'api', 'staff', 'create.ts'), join(apiRoot, 'api', 'staff', 'create.ts'));
   await cp(join(root, 'src', 'lib', 'server', 'api-auth.ts'), join(apiRoot, 'src', 'lib', 'server', 'api-auth.ts'));
+  await cp(join(root, 'src', 'lib', 'pos', 'password-rules.ts'), join(apiRoot, 'src', 'lib', 'pos', 'password-rules.ts'));
   // The table-ordering page (task 331) calls this one public function.
   await cp(join(root, 'api', 'public', 'qr.ts'), join(apiRoot, 'api', 'public', 'qr.ts'));
   await cp(join(root, 'src', 'lib', 'server', 'qr-public.ts'), join(apiRoot, 'src', 'lib', 'server', 'qr-public.ts'));
