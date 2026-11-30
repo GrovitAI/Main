@@ -26,6 +26,7 @@ import {
   type ApiRequest,
   type ApiResponse,
 } from '../../src/lib/server/api-auth';
+import { passwordProblem } from '../../src/lib/pos/password-rules';
 
 const ROLES = ['owner', 'admin', 'manager', 'cashier', 'kitchen', 'accountant'] as const;
 type Role = (typeof ROLES)[number];
@@ -75,8 +76,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       sendJson(res, 400, { error: 'A name and a valid email are required.' });
       return;
     }
-    if (password.length < 8) {
-      sendJson(res, 400, { error: 'Password must be at least 8 characters.' });
+    const weak = passwordProblem(password);
+    if (weak) {
+      sendJson(res, 400, { error: weak });
       return;
     }
     if (!role || !ROLES.includes(role)) {
