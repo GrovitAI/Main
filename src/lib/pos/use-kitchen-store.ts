@@ -24,7 +24,7 @@ import type { KitchenAccess, KitchenPermission } from '@/lib/pos/kitchen-access-
 import { useSessionStore } from '@/lib/pos/use-session-store';
 import type { KitchenCategory, KitchenEntry, KitchenItem, KitchenParticular, KitchenParty, KitchenPartyBalance, KitchenVendorItem } from './kitchen-types';
 
-/** How far back the home and history look without asking for more. */
+/** How far back the home and history look without asking for more. Every entry in it is loaded. */
 const RECENT_DAYS = 92;
 /** A screen coming back into view reloads only when the data is older than this (task 250). */
 export const FOCUS_STALE_MS = 30_000;
@@ -35,6 +35,9 @@ function daysAgoKey(days: number): string {
   d.setDate(d.getDate() - days);
   return localDateKey(d);
 }
+
+/** The first day of the entries the store holds; anything earlier is asked for when needed. */
+export const recentEntriesFrom = (): string => daysAgoKey(RECENT_DAYS);
 
 type KitchenState = {
   items: KitchenItem[];

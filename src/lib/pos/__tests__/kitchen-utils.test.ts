@@ -16,7 +16,6 @@ import {
   amountReadBack,
   cleanTypedNumber,
   padKeyFor,
-  balanceFromEntries,
   describeKitchenError,
   figureSize,
   isOfflineError,
@@ -46,6 +45,10 @@ import {
   typeLabel,
   whatsappUrl,
 } from '../kitchen-utils';
+
+/** The figure after the latest statement row, which must tie up with the database's balance. */
+const balanceFromEntries = (...[entries, partyId, kind, opening = 0]: Parameters<typeof statementRows>): number =>
+  statementRows(entries, partyId, kind, opening)[0]?.balanceAfter ?? opening;
 import type { PadKey } from '../kitchen-utils';
 import type { KitchenEntry, KitchenItem, KitchenOpenDocument, KitchenPartyBalance } from '../kitchen-types';
 

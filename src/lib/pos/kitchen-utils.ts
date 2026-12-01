@@ -147,13 +147,12 @@ export function partyEffect(e: Pick<KitchenEntry, 'type' | 'paid' | 'amount'>, k
   return 0;
 }
 
-/** The running figure: the opening balance plus every posted entry's effect. */
-export function balanceFromEntries(entries: readonly KitchenEntry[], partyId: string, kind: KitchenPartyKind, opening = 0): number {
-  let bal = opening;
-  for (const e of entries) {
-    if (e.party_id === partyId && isPosted(e)) bal += partyEffect(e, kind);
-  }
-  return Math.round(bal * 100) / 100;
+/**
+ * What a branch owes or a vendor is owed, from the database's balances: the opening balance and
+ * every entry ever. Adding up the entries on the device was wrong once some were not loaded (task 342).
+ */
+export function partyBalanceOf(balances: readonly { party_id: string; balance: number }[], partyId: string | null): number {
+  return (partyId ? balances.find((b) => b.party_id === partyId)?.balance : undefined) ?? 0;
 }
 
 /** Oldest first by date, then by the order they were recorded. */

@@ -3,12 +3,14 @@ import { ActivityIndicator, FlatList, Pressable, View, useWindowDimensions, type
 import { ArrowDownWideNarrow, ArrowUpWideNarrow, ListChecks, SlidersHorizontal, RefreshCw } from 'lucide-react-native';
 import { Text } from '@/components/ui/Typography';
 import { colors } from '@/lib/pos/brand';
-import { useKitchenAccess, useKitchenData } from '@/lib/pos/use-kitchen-store';
+import { recentEntriesFrom, useKitchenAccess, useKitchenData } from '@/lib/pos/use-kitchen-store';
+import { uniqueById } from '@/lib/pos/kitchen-paging';
+import { useFetchedEntries } from '@/components/kitchen/use-fetched-entries';
 import type { KitchenEntry } from '@/lib/pos/kitchen-types';
 import { entryAmountText, entryHeadline, entryNames, entrySubline, formatMoney } from '@/lib/pos/kitchen-utils';
 import { kitchenMonthRange, kitchenToday } from '@/lib/pos/kitchen-analytics-utils';
-import { filterKitchenHistory, historySections, type HistoryFilters, type HistoryListItem, type HistorySort } from '@/lib/pos/kitchen-history-utils';
-import { Empty, KHeader, KScreen, Notice, Reveal, ScrollPills, SearchBox, SkeletonRows, useDesktopDensity } from '@/components/kitchen/ui';
+import { filterKitchenHistory, historyNeedsOlder, historySections, type HistoryFilters, type HistoryListItem, type HistorySort } from '@/lib/pos/kitchen-history-utils';
+import { Empty, KHeader, KScreen, LinkButton, Notice, Reveal, ScrollPills, SearchBox, SkeletonRows, useDesktopDensity } from '@/components/kitchen/ui';
 import { HistoryCardRow, HistoryEntry } from '@/components/kitchen/HistoryEntry';
 import { EntryActions } from '@/components/kitchen/EntryActions';
 import { ReportSelect } from '@/components/kitchen/ReportSelect';
@@ -36,7 +38,10 @@ const QUICK_KINDS = [{ value: 'all', label: 'All' }, { value: 'sent', label: 'Se
 const DEFAULTS: HistoryFilters = { kind: null, status: null, enteredBy: null, dateBasis: 'transaction', range: null, query: '', sort: 'transaction-newest' };
 const button = 'min-h-12 min-w-12 flex-row items-center justify-center gap-2 rounded-xl px-3 hover:bg-accent-soft active:opacity-70 web:focus-visible:border web:focus-visible:border-primary';
 
-/** Audit history in the existing bounded store window; filtering never makes a request. */
+/**
+ * Audit history. It starts with every entry of the store's last three months; older ones are
+ * loaded when the chosen dates reach back that far, or when they are asked for (task 342).
+ */
 export default function HistoryScreen() {
   const data = useKitchenData();
   const desktop = useDesktopDensity();
@@ -52,16 +57,22 @@ export default function HistoryScreen() {
   const [confirming, setConfirming] = useState(false);
   const mayPick = (entry: KitchenEntry): boolean => entry.voided_at === null && (access.isOwner || (access.canFix(entry) && !access.isLocked(entry.entry_date)));
   const stopPicking = () => { setPicking(false); setPicked(new Set()); setConfirming(false); };
+  const [olderAsked, setOlderAsked] = useState(false);
+  const recentFrom = recentEntriesFrom();
+  const needOlder = olderAsked || historyNeedsOlder(filters, recentFrom);
+  const older = useFetchedEntries(needOlder ? recentFrom : null, { before: recentFrom, includeVoided: true }, data.loadedAt);
+  const olderWaiting = needOlder && older.entries === null && older.error === null;
+  const entries = useMemo(() => (needOlder && older.entries ? uniqueById([...data.entries, ...older.entries]) : data.entries), [data.entries, needOlder, older.entries]);
   const togglePick = (id: string) => setPicked((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next; });
-  const pickedEntries = data.entries.filter((entry) => picked.has(entry.id) && mayPick(entry));
+  const pickedEntries = entries.filter((entry) => picked.has(entry.id) && mayPick(entry));
   const update = <K extends keyof HistoryFilters>(key: K, value: HistoryFilters[K]) => setFilters(current => ({ ...current, [key]: value }));
-  const staff = useMemo(() => [...new Set(data.entries.map(entry => entry.created_by))].sort((a, b) => a.localeCompare(b)).map(name => ({ id: name, label: name })), [data.entries]);
-  const entriesById = useMemo(() => new Map(data.entries.map(entry => [entry.id, entry])), [data.entries]);
+  const staff = useMemo(() => [...new Set(entries.map(entry => entry.created_by))].sort((a, b) => a.localeCompare(b)).map(name => ({ id: name, label: name })), [entries]);
+  const entriesById = useMemo(() => new Map(entries.map(entry => [entry.id, entry])), [entries]);
   const open = openId ? entriesById.get(openId) ?? null : null;
-  const rows = useMemo(() => filterKitchenHistory(data.entries, filters, entry => {
+  const rows = useMemo(() => filterKitchenHistory(entries, filters, entry => {
     const names = entryNames(entry, data.partiesById, data.itemsById);
     return [entryHeadline(entry, names), entrySubline(entry, data.itemsById, names), entryAmountText(entry), entry.purchase_category_name, entry.category, entry.note];
-  }), [data.entries, data.partiesById, data.itemsById, filters]);
+  }), [entries, data.partiesById, data.itemsById, filters]);
   // Task 216: a heading for each day, pinned at the top while its entries scroll.
   const sections = useMemo(() => historySections(rows, filters.sort), [rows, filters.sort]);
   // Once the toolbar has scrolled away, a bar above the list names the day of the
@@ -136,10 +147,10 @@ export default function HistoryScreen() {
       </View>
     </View></Reveal> : null}
     {hasFilters ? <View className="flex-row items-center justify-between gap-2">
-      <Text accessibilityLiveRegion="polite" className="min-w-0 flex-1 text-xs leading-4 text-text-secondary">{rows.length} of {data.entries.length}</Text>
+      <Text accessibilityLiveRegion="polite" className="min-w-0 flex-1 text-xs leading-4 text-text-secondary">{rows.length} of {entries.length}</Text>
       {hasFilters ? <Pressable accessibilityRole="button" onPress={reset} className={button}><Text className="text-sm font-semibold text-primary">Clear filters</Text></Pressable> : null}
     </View> : null}
-    {data.entries.length >= 500 ? <Text className="text-xs leading-4 text-text-secondary">Showing the latest 500 entries. Older ones are outside this list.</Text> : null}
+    {older.error ? <Notice text={older.error} action={<LinkButton label="Try again" onPress={older.retry} />} /> : null}
   </View>;
 
   const pickBar = picking ? <PickBar count={pickedEntries.length} onDelete={() => setConfirming(true)} /> : undefined;
@@ -149,9 +160,11 @@ export default function HistoryScreen() {
     <FlatList<HistoryListItem> testID="kitchen-history-list" className="flex-1"
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }} data={data.loaded ? sections.items : []} keyExtractor={item => item.key}
       onScroll={onScroll} scrollEventThrottle={16} onViewableItemsChanged={onViewable}
-      ListHeaderComponent={header} keyboardShouldPersistTaps="handled" refreshing={data.loading && data.loaded} onRefresh={data.refresh}
+      ListHeaderComponent={header} keyboardShouldPersistTaps="handled"
+      ListFooterComponent={!data.loaded ? null : olderWaiting ? <ActivityIndicator accessibilityLabel="Loading older entries" color={colors.primary} className="my-4" />
+        : !needOlder ? <View className="mt-3 items-center"><LinkButton label="Load older entries" onPress={() => setOlderAsked(true)} /></View> : null} refreshing={data.loading && data.loaded} onRefresh={data.refresh}
       initialNumToRender={12} maxToRenderPerBatch={12} windowSize={7}
-      ListEmptyComponent={!data.loaded ? <SkeletonRows count={6} height={64} label="Loading history" /> :
+      ListEmptyComponent={!data.loaded ? <SkeletonRows count={6} height={64} label="Loading history" /> : olderWaiting ? null :
         <Empty title={hasFilters ? 'Nothing matches' : data.error ? 'History unavailable' : 'Nothing recorded yet'} body={hasFilters ? 'Try another word, staff member, status or date range.' : data.error ? 'Use Refresh history to try again.' : 'Sends, payments, buys and counts will show here.'} action={hasFilters ? <Pressable accessibilityRole="button" onPress={reset} className={button}><Text className="text-sm font-bold text-primary">Clear filters</Text></Pressable> : undefined} />}
       extraData={`${picking}-${picked.size}`}
       renderItem={({ item, index }) => item.kind === 'day'

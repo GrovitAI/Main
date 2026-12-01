@@ -14,9 +14,10 @@ import { ageBucket, ageingOf, oldestOpen } from '@/lib/pos/kitchen-dues-utils';
 import type { KitchenEntry } from '@/lib/pos/kitchen-types';
 import type { KitchenAgeBucket, KitchenDue } from '@/lib/pos/kitchen-dues-types';
 import { AgeingStrip, DueTag } from './Dues';
-import { Card, DateTile, Empty, GhostButton, KHeader, MoneyFigure, MoreMenu, Notice, PrimaryButton, Row, SearchBox, Section, SPLIT_FROM, stickySide, Toggle, useDesktopDensity, type MenuItem } from './ui';
+import { Card, DateTile, Empty, GhostButton, KHeader, LinkButton, MoneyFigure, MoreMenu, Notice, PrimaryButton, Row, SearchBox, Section, SkeletonRows, SPLIT_FROM, stickySide, Toggle, useDesktopDensity, type MenuItem } from './ui';
 import { useResponsive } from '@/lib/pos/useResponsive';
 import { EntryActions } from './EntryActions';
+import { useFetchedEntries } from './use-fetched-entries';
 
 type Props = {
   partyId: string;
@@ -30,7 +31,11 @@ export function PartyDetail({ partyId, standalone = false, onRemoved }: Props) {
   const desktop = useDesktopDensity();
   const party = data.partiesById.get(partyId) ?? null;
   const balance = data.balances.find((b) => b.party_id === partyId)?.balance ?? 0;
-  const rows = useMemo(() => (party ? statementRows(data.entries, partyId, party.kind, party.opening) : []), [data.entries, partyId, party]);
+  // Task 342: the running figure starts at the opening balance, so the statement asks for every
+  // entry of this name, not just the recent ones the store holds.
+  const own = useFetchedEntries(partyId, { party_id: partyId }, data.loadedAt);
+  const rows = useMemo(() => (party && own.entries ? statementRows(own.entries, partyId, party.kind, party.opening) : []), [own.entries, partyId, party]);
+  const waiting = own.entries === null;
   const [open, setOpen] = useState<KitchenEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { can, showAmounts } = useKitchenAccess();
@@ -141,7 +146,8 @@ export function PartyDetail({ partyId, standalone = false, onRemoved }: Props) {
       <Card padded={false} style={{ paddingHorizontal: 14, overflow: 'hidden' }}>
         {rows.length > 0 && dues ? <View style={{ marginHorizontal: -14, marginTop: -1 }}><Toggle label="Open only" on={openOnly} onChange={setOpenOnly} /></View> : null}
         {rows.length > 0 && shownRows.length === 0 && !showOpening ? <Empty title={query.trim() ? 'No match' : 'Nothing open here'} /> : null}
-        {rows.length === 0 && party.opening === 0 ? (
+        {waiting && !own.error ? <View className="py-3"><SkeletonRows count={4} label="Loading the statement" /></View> : null}
+        {!waiting && rows.length === 0 && party.opening === 0 ? (
           <Empty title="Nothing yet" body={isBranch ? 'Sends and payments from this branch will show here, with the figure after each.' : 'Buys and payments to this vendor will show here, with the figure after each.'} />
         ) : (
           shownRows.map(({ entry, balanceAfter }) => {
@@ -163,7 +169,7 @@ export function PartyDetail({ partyId, standalone = false, onRemoved }: Props) {
             );
           })
         )}
-        {showOpening ? (
+        {showOpening && !waiting ? (
           // The oldest line: what stood between us before the app, set on the name's edit page.
           <Row
             icon={phone ? Flag : undefined}
@@ -176,8 +182,8 @@ export function PartyDetail({ partyId, standalone = false, onRemoved }: Props) {
           />
         ) : null}
       </Card>
+      {own.error ? <Notice text={own.error} action={<LinkButton label="Try again" onPress={own.retry} />} /> : null}
       {duesError ? <Notice text={duesError} /> : null}
-      <Text className="text-text-secondary" style={{ fontSize: 12, fontWeight: '600', marginTop: 8 }}>Shows the last three months; the balance counts everything.</Text>
     </Section>
   );
   // Task 314: Pending from earlier for this name, beside editing and removing it.

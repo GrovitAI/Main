@@ -213,6 +213,8 @@ export type KitchenEntryFilter = {
   /** Inclusive, 'YYYY-MM-DD'. */
   from?: string;
   to?: string;
+  /** Only days before this one. */
+  before?: string;
   party_id?: string;
   item_id?: string;
   types?: KitchenEntryType[];

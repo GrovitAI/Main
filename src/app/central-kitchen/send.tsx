@@ -7,7 +7,7 @@ import { useLeaveGuard, useTypedChanges } from '@/lib/pos/use-leave-guard';
 import { MessageCircle } from 'lucide-react-native';
 import { editKitchenEntry, postKitchenEntry, kitchenBranch, saveKitchenItem } from '@/lib/pos/kitchen-service';
 import { useKitchenAccess, useKitchenData, useKitchenStore } from '@/lib/pos/use-kitchen-store';
-import { balanceFromEntries, formatDayLabel, formatMoney, formatQty, linesTotal, localDateKey, oftenSent, slipText, whatsappUrl } from '@/lib/pos/kitchen-utils';
+import { formatDayLabel, formatMoney, formatQty, linesTotal, localDateKey, oftenSent, slipText, whatsappUrl, partyBalanceOf } from '@/lib/pos/kitchen-utils';
 import type { KitchenEntry, KitchenEntryType, PostEntryInput } from '@/lib/pos/kitchen-types';
 import { KeyboardAvoider } from '@/components/ui/KeyboardAvoider';
 import { Field, GhostButton, KHeader, KScreen, Notice, PrimaryButton, SettingsGroup, Sheet } from '@/components/kitchen/ui';
@@ -67,7 +67,7 @@ export default function SendScreen() {
   // The items this branch usually gets, as round initials before anything is typed (task 216); none while editing.
   const picks = useMemo(() => (partyId && !editing ? oftenSent(data.entries, partyId) : []), [data.entries, partyId, editing]);
   const dateOk = useDateGuard(date, lockReason);
-  const balanceNow = partyId ? balanceFromEntries(data.entries, partyId, 'branch', party?.opening ?? 0) : 0;
+  const balanceNow = partyBalanceOf(data.balances, partyId);
   const reason = !partyId ? 'Choose a branch'
     : withQty.length === 0 ? 'Add a quantity'
     : unpricedName ? (showAmounts ? `Set ${unpricedName}’s rate` : `${unpricedName} has no price yet`)
@@ -103,7 +103,7 @@ export default function SendScreen() {
     setSaved({ ...res.data, lines: chosen.map((l, i) => ({ id: String(i), item_id: l.item_id, qty: l.qty, price: l.price, line_total: Math.round(l.qty * l.price * 100) / 100 })) });
   };
 
-  const balanceAfter = party ? balanceFromEntries(useKitchenStore.getState().entries, party.id, 'branch', party.opening) : 0;
+  const balanceAfter = partyBalanceOf(useKitchenStore.getState().balances, party?.id ?? null);
   // The branch is usually named "Le Laban Central Kitchen" already; only add the brand when it is not.
   const kitchenName = /le\s*laban/i.test(kitchenBranch().name) ? kitchenBranch().name : `Le Laban ${kitchenBranch().name}`;
   const slip = saved && party ? slipText({ kitchenName, partyName: party.name, entry: saved, itemsById: data.itemsById, balanceAfter }) : '';
