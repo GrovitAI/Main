@@ -6,7 +6,7 @@ import { backToKitchen } from '@/lib/pos/kitchen-nav';
 import { useLeaveGuard, useTypedChanges } from '@/lib/pos/use-leave-guard';
 import { editKitchenEntry, postKitchenEntry } from '@/lib/pos/kitchen-service';
 import { useKitchenData, useKitchenStore } from '@/lib/pos/use-kitchen-store';
-import { allocateAcross, balanceFromEntries, formatMoney, localDateKey, parseAmount } from '@/lib/pos/kitchen-utils';
+import { allocateAcross, formatMoney, localDateKey, parseAmount, partyBalanceOf } from '@/lib/pos/kitchen-utils';
 import type { KitchenEntryType, KitchenMode, KitchenOpenDocument, PostEntryInput } from '@/lib/pos/kitchen-types';
 import { KeyboardAvoider } from '@/components/ui/KeyboardAvoider';
 import { Field, KHeader, KScreen, LinkButton, Notice, PrimaryButton, SelectRow, SettingsGroup, TextField, useSavedThen } from '@/components/kitchen/ui';
@@ -65,7 +65,7 @@ export default function ReceivedScreen() {
 
   const party = partyId ? data.partiesById.get(partyId) ?? null : null;
   const amount = parseAmount(amountText);
-  const balanceNow = partyId ? balanceFromEntries(data.entries, partyId, 'branch', party?.opening ?? 0) : 0;
+  const balanceNow = partyBalanceOf(data.balances, partyId);
   const tickedDocs = useMemo(() => docs.filter((d) => ticked.has(d.entry_id)), [docs, ticked]);
   const covers = useMemo(() => allocateAcross(tickedDocs, amount), [tickedDocs, amount]);
   // Task 317: what the money not matched by hand clears, oldest first; choosing sends is a link away.
@@ -109,7 +109,7 @@ export default function ReceivedScreen() {
     if (editing) {
       useKitchenStore.getState().setNotice('Changes saved');
     } else {
-      const left = balanceFromEntries(useKitchenStore.getState().entries, partyId, 'branch', party?.opening ?? 0);
+      const left = partyBalanceOf(useKitchenStore.getState().balances, partyId);
       useKitchenStore.getState().setNotice(`Received ${formatMoney(amount)} from ${party?.name ?? 'the branch'} · now ${formatMoney(Math.max(0, left))} to pay`);
     }
     done.finish(backToKitchen);

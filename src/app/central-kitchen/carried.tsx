@@ -6,7 +6,7 @@ import { backToKitchen } from '@/lib/pos/kitchen-nav';
 import { useLeaveGuard, useTypedChanges } from '@/lib/pos/use-leave-guard';
 import { editKitchenEntry, postKitchenEntry } from '@/lib/pos/kitchen-service';
 import { useKitchenAccess, useKitchenData, useKitchenStore } from '@/lib/pos/use-kitchen-store';
-import { balanceFromEntries, formatMoney, parseAmount } from '@/lib/pos/kitchen-utils';
+import { formatMoney, parseAmount, partyBalanceOf } from '@/lib/pos/kitchen-utils';
 import type { KitchenEntryType, KitchenPartyKind, PostEntryInput } from '@/lib/pos/kitchen-types';
 import { KeyboardAvoider } from '@/components/ui/KeyboardAvoider';
 import { Field, KHeader, KScreen, Notice, PrimaryButton, Segmented, SettingsGroup, TextField, useSavedThen } from '@/components/kitchen/ui';
@@ -60,7 +60,7 @@ export default function CarriedScreen() {
   const amount = parseAmount(amountText);
   const isBranch = kind === 'branch';
   // While editing, the entry's own amount is taken out so the figure reads as before it.
-  const now = partyId ? balanceFromEntries(data.entries, partyId, kind, party?.opening ?? 0) - (editing?.amount ?? 0) : 0;
+  const now = partyId ? partyBalanceOf(data.balances, partyId) - (editing?.amount ?? 0) : 0;
   const dateOk = useDateGuard(date, lockReason);
   const allowed = isBranch ? mayBranch : mayVendor;
   const reason = !partyId ? `Choose a ${isBranch ? 'branch' : 'vendor'}`
@@ -87,7 +87,7 @@ export default function CarriedScreen() {
     }
     done.mark();
     await data.load(true);
-    const after = balanceFromEntries(useKitchenStore.getState().entries, partyId, kind, party?.opening ?? 0);
+    const after = partyBalanceOf(useKitchenStore.getState().balances, partyId);
     useKitchenStore.getState().setNotice(editing ? 'Changes saved' : `${party?.name ?? 'Saved'} · ${formatMoney(after)} pending`);
     done.finish(backToKitchen);
   };

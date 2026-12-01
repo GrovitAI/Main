@@ -6,7 +6,7 @@ import { useLeaveGuard, useTypedChanges } from '@/lib/pos/use-leave-guard';
 import { editKitchenEntry, postKitchenEntry } from '@/lib/pos/kitchen-service';
 import { saveKitchenPurchaseCategory } from '@/lib/pos/kitchen-analytics-service';
 import { useKitchenAccess, useKitchenData, useKitchenStore } from '@/lib/pos/use-kitchen-store';
-import { balanceFromEntries, formatMoney, lastCostByItem, linesTotal, localDateKey } from '@/lib/pos/kitchen-utils';
+import { formatMoney, lastCostByItem, linesTotal, localDateKey, partyBalanceOf } from '@/lib/pos/kitchen-utils';
 import { categoryOfItems, placeOf } from '@/lib/pos/kitchen-spend-utils';
 import type { KitchenCategory, KitchenEntryType, KitchenMode, PostEntryInput } from '@/lib/pos/kitchen-types';
 import { KeyboardAvoider } from '@/components/ui/KeyboardAvoider';
@@ -83,7 +83,7 @@ export default function BoughtScreen() {
   const unpriced = withQty.find(([, l]) => l.price === null);
   const unpricedName = unpriced ? data.itemsById.get(unpriced[0])?.name ?? 'an item' : null;
   const dateOk = useDateGuard(date, lockReason);
-  const owe = partyId ? balanceFromEntries(data.entries, partyId, 'vendor', party?.opening ?? 0) : 0;
+  const owe = partyBalanceOf(data.balances, partyId);
   const reason = !partyId ? 'Choose a vendor'
     : archivedCategory ? 'Choose an active category'
     : withQty.length === 0 ? 'Add a quantity'
@@ -119,7 +119,7 @@ export default function BoughtScreen() {
     if (editing) {
       useKitchenStore.getState().setNotice('Changes saved');
     } else {
-      const after = balanceFromEntries(useKitchenStore.getState().entries, partyId, 'vendor', party?.opening ?? 0);
+      const after = partyBalanceOf(useKitchenStore.getState().balances, partyId);
       useKitchenStore.getState().setNotice(paid ? `Bought ${formatMoney(total)} from ${party?.name ?? 'the vendor'}, paid` : `Bought ${formatMoney(total)} from ${party?.name ?? 'the vendor'} · we owe ${formatMoney(after)}`);
     }
     done.finish(backToKitchen);

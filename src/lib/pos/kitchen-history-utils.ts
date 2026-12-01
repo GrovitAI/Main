@@ -66,7 +66,17 @@ export function historyAuditText(entry: KitchenEntry): string | null {
   return null;
 }
 
-/** Sort only the loaded window; do not mutate the shared store or regroup by another date. */
+/**
+ * Whether the chosen dates can hold entries from before the recent ones. By transaction date, only
+ * a range that starts earlier. By the date recorded, any range: an entry typed in that range may be
+ * for a much older day.
+ */
+export function historyNeedsOlder(filters: Pick<HistoryFilters, 'range' | 'dateBasis'>, recentFrom: string): boolean {
+  if (!filters.range) return false;
+  return filters.dateBasis === 'recorded' || filters.range.startDate < recentFrom;
+}
+
+/** Sort only the loaded entries; do not mutate the shared store or regroup by another date. */
 export function filterKitchenHistory(
   entries: readonly KitchenEntry[], filters: HistoryFilters,
   searchableText: (entry: KitchenEntry) => readonly (string | null | undefined)[],

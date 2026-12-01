@@ -5,7 +5,7 @@ import { Text } from '@/components/ui/Typography';
 import { colors } from '@/lib/pos/brand';
 import { fetchKitchenEntries } from '@/lib/pos/kitchen-service';
 import { kitchenMonthRange, kitchenToday } from '@/lib/pos/kitchen-analytics-utils';
-import { useKitchenAccess, useKitchenData } from '@/lib/pos/use-kitchen-store';
+import { recentEntriesFrom, useKitchenAccess, useKitchenData } from '@/lib/pos/use-kitchen-store';
 import { batchDayTotals, enteredNote, entryDays, formatDayLabel, formatQty, matchesSearch } from '@/lib/pos/kitchen-utils';
 import type { KitchenEntry, KitchenItem } from '@/lib/pos/kitchen-types';
 import { EntryActions } from './EntryActions';
@@ -52,7 +52,9 @@ export function EntryHistory({ type, top, emptyTitle }: { type: HistoryType; top
   useEffect(() => {
     let current = true;
     setError(null);
-    void fetchKitchenEntries({ types: [type], limit: 300, from: range?.startDate, to: range?.endDate }).then((res) => {
+    // Task 342: every entry of the chosen dates (a stock count saves one for each item, so a few
+    // days passed the old 300); with no dates, the last three months.
+    void fetchKitchenEntries({ types: [type], from: range?.startDate ?? recentEntriesFrom(), to: range?.endDate }).then((res) => {
       if (!current) return;
       setEntries(res.data ?? []);
       setError(res.error);

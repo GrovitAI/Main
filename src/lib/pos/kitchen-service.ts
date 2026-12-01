@@ -11,6 +11,7 @@ import { supabase } from './supabase';
 import { getTenantContext } from './tenant-context';
 import { useSessionStore } from './use-session-store';
 import { fromPaise, toPaise } from './finance-utils';
+import { readEveryRow, uniqueById } from './kitchen-paging';
 import { DEFAULT_KITCHEN_CATEGORIES, describeKitchenError } from './kitchen-utils';
 import type {
   KitchenAllocation,
@@ -421,26 +422,32 @@ export async function fetchKitchenAllocations(paymentId: string): Promise<Servic
 
 // ─── Entries ─────────────────────────────────────────────────────────────────
 
+/** Every entry that matches, newest day first. Only a caller that passes `limit` gets fewer. */
 export async function fetchKitchenEntries(filter: KitchenEntryFilter = {}): Promise<ServiceResult<KitchenEntry[]>> {
   try {
     const { tenant_id, branch_id } = scope();
-    let query = supabase
-      .from('kitchen_entries')
-      .select(ENTRY_COLUMNS)
-      .eq('tenant_id', tenant_id)
-      .eq('branch_id', branch_id)
-      .order('entry_date', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(filter.limit ?? 500);
-    if (filter.from) query = query.gte('entry_date', filter.from);
-    if (filter.to) query = query.lte('entry_date', filter.to);
-    if (filter.party_id) query = query.eq('party_id', filter.party_id);
-    if (filter.item_id) query = query.eq('item_id', filter.item_id);
-    if (filter.types && filter.types.length > 0) query = query.in('type', filter.types);
-    if (!filter.includeVoided) query = query.is('voided_at', null);
-    const { data, error } = await query;
-    if (error) return { data: null, error: explain(error, 'Unable to load the entries.') };
-    return { data: (data ?? []).filter(isRecord).map(mapEntry), error: null };
+    const page = (start: number, end: number) => {
+      let query = supabase
+        .from('kitchen_entries')
+        .select(ENTRY_COLUMNS)
+        .eq('tenant_id', tenant_id)
+        .eq('branch_id', branch_id)
+        .order('entry_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(start, end);
+      if (filter.from) query = query.gte('entry_date', filter.from);
+      if (filter.to) query = query.lte('entry_date', filter.to);
+      if (filter.before) query = query.lt('entry_date', filter.before);
+      if (filter.party_id) query = query.eq('party_id', filter.party_id);
+      if (filter.item_id) query = query.eq('item_id', filter.item_id);
+      if (filter.types && filter.types.length > 0) query = query.in('type', filter.types);
+      if (!filter.includeVoided) query = query.is('voided_at', null);
+      return query;
+    };
+    const { data, error } = await readEveryRow<unknown>(page, filter.limit);
+    if (data === null) return { data: null, error: explain(error, 'Unable to load the entries.') };
+    return { data: uniqueById(data.filter(isRecord).map(mapEntry)), error: null };
   } catch (err) {
     return { data: null, error: explain(err, 'Unable to load the entries.') };
   }
@@ -473,31 +480,30 @@ export async function fetchKitchenStockEntries(from: string): Promise<ServiceRes
   }
 }
 
-/** Every entry that touched an item: its own made/count rows and the sends and buys it was on. */
+/** The latest entries that touched an item: its own made/count rows and the sends and buys it was on. */
 export async function fetchKitchenItemEntries(itemId: string, limit = 100): Promise<ServiceResult<KitchenEntry[]>> {
   try {
     const { tenant_id, branch_id } = scope();
-    const { data: lineRows, error: lineErr } = await supabase
-      .from('kitchen_entry_lines')
-      .select('entry_id')
-      .eq('tenant_id', tenant_id)
-      .eq('branch_id', branch_id)
-      .eq('item_id', itemId)
-      .limit(limit);
-    if (lineErr) return { data: null, error: explain(lineErr, 'Unable to load the movements.') };
-    const ids = (lineRows ?? []).filter(isRecord).map((r) => String(r.entry_id));
-    let query = supabase
+    const latest = (columns: string) => supabase
       .from('kitchen_entries')
-      .select(ENTRY_COLUMNS)
+      .select(columns)
       .eq('tenant_id', tenant_id)
       .eq('branch_id', branch_id)
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(limit);
-    query = ids.length > 0 ? query.or(`item_id.eq.${itemId},id.in.(${ids.join(',')})`) : query.eq('item_id', itemId);
-    const { data, error } = await query;
-    if (error) return { data: null, error: explain(error, 'Unable to load the movements.') };
-    return { data: (data ?? []).filter(isRecord).map(mapEntry), error: null };
+    // Task 342: the database picks the latest entries with a line for the item. Asking for 100 of
+    // its lines first, in no set order, could leave the newest ones out.
+    const [own, onLines] = await Promise.all([
+      latest(ENTRY_COLUMNS).eq('item_id', itemId),
+      latest(`${ENTRY_COLUMNS}, matched:kitchen_entry_lines!inner(item_id)`).eq('matched.item_id', itemId),
+    ]);
+    const failed = own.error ?? onLines.error;
+    if (failed) return { data: null, error: explain(failed, 'Unable to load the movements.') };
+    const both: unknown[] = [...(own.data ?? []), ...(onLines.data ?? [])];
+    const entries = uniqueById(both.filter(isRecord).map(mapEntry))
+      .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.created_at.localeCompare(a.created_at));
+    return { data: entries.slice(0, limit), error: null };
   } catch (err) {
     return { data: null, error: explain(err, 'Unable to load the movements.') };
   }
