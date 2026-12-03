@@ -319,6 +319,7 @@ Will be replaced by auth session after Task 7.
 ⏳ Task 337 (2026-11-24): a manager's tab bar no longer has Menu; it has a More tab at the end (daily-work-navigation: usesMoreForMenu, getBarTabs) and More lists Business > Menu for managers. Menu stays mounted, so it opens like any other screen; owners and admins keep their own More. No database change.
 ⏳ Task 338 (2026-11-24): Settings keeps its list-and-page layout, now with a search at the top (settings-search-utils: every setting with the words it is known by; matches open the page that holds them; what a login may not see never matches) and both columns opening with a header row of the same height, so their first cards line up. No database change.
 ✅ Task 343 (2026-12-03): a vendor's or a branch's page has Share statement (logins with reports.export and amounts.view): pick a month, see opening balance, bills, payments and closing balance, then Share PDF (phone) or Print / Save PDF (web). The document lists each bill and payment with the running balance; staff notes and names are left out; a purchase paid at once shows as a bill and a payment. Logic in src/lib/pos/kitchen-statement-utils.ts; no database change.
+✅ Task 344 (2026-12-03): on a branch, Share statement also offers Item-wise: each item once with the month's total quantity, sale price and total, and the month's total (one row per price when the price changed). monthItemSummary in kitchen-statement-utils.ts; no database change.
 
 ⬜ Task 10: Auth (Supabase email + Google login)
 ⬜ Task 11: Settings screen (role-based content)

@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { kitchenInvoiceHtml } from '@/lib/pos/kitchen-invoice-utils';
-import { statementHtml, type StatementDocument } from '@/lib/pos/kitchen-statement-utils';
+import { itemSummaryHtml, statementHtml, type ItemSummaryDocument, type StatementDocument } from '@/lib/pos/kitchen-statement-utils';
 import type { KitchenInvoice } from '@/lib/pos/kitchen-invoice-types';
 import type { ServiceResult } from '@/lib/pos/kitchen-types';
 
@@ -54,4 +54,12 @@ export async function printKitchenStatement(document: StatementDocument): Promis
     const { PRINT_LOGO_DATA_URI } = await import('@/lib/pos/kitchen-print-logo');
     return await printOrShare(statementHtml(document, PRINT_LOGO_DATA_URI), `${document.partyName} statement`);
   } catch { return { data: null, error: 'Unable to make the statement. Please try again.' }; }
+}
+
+/** Task 344: what a branch was sent in a month, item by item. */
+export async function printKitchenItemSummary(document: ItemSummaryDocument): Promise<ServiceResult<boolean>> {
+  try {
+    const { PRINT_LOGO_DATA_URI } = await import('@/lib/pos/kitchen-print-logo');
+    return await printOrShare(itemSummaryHtml(document, PRINT_LOGO_DATA_URI), `${document.partyName} items sent`);
+  } catch { return { data: null, error: 'Unable to make the item list. Please try again.' }; }
 }

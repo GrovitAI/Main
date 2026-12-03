@@ -1,4 +1,4 @@
-import { firstStatementMonth, isEmptyStatement, monthStatement, statementBalance, statementHtml } from '@/lib/pos/kitchen-statement-utils';
+import { firstStatementMonth, isEmptyStatement, itemSummaryHtml, monthItemSummary, monthStatement, statementBalance, statementHtml } from '@/lib/pos/kitchen-statement-utils';
 import type { KitchenEntry, KitchenItem } from '@/lib/pos/kitchen-types';
 
 let n = 0;
@@ -65,6 +65,42 @@ describe('monthStatement', () => {
   it('offers months from the first entry on', () => {
     expect(firstStatementMonth(books, vendor, today)).toBe('2026-10');
     expect(firstStatementMonth([], vendor, today)).toBe('2026-12');
+  });
+});
+
+describe('monthItemSummary', () => {
+  const line = (qty: number, price: number, item_id = 'i1') => ({ id: `${item_id}-${qty}`, item_id, qty, price, line_total: Math.round(qty * price * 100) / 100 });
+  const sends = [
+    entry('sent', '2026-11-02', 130, { lines: [line(1.1, 60), line(0.2, 320, 'gone')] }),
+    entry('sent', '2026-11-09', 132, { lines: [line(2.2, 60)] }),
+    entry('sent', '2026-11-20', 65, { lines: [line(1, 65)] }),
+    entry('sent', '2026-11-21', 600, { lines: [line(10, 60)], voided_at: '2026-11-21T12:00:00Z' }),
+    entry('sent', '2026-10-30', 600, { lines: [line(10, 60)] }),
+    entry('sent', '2026-11-22', 600, { lines: [line(10, 60)], party_id: 'v2' }),
+    entry('received', '2026-11-23', 600),
+  ];
+  const s = monthItemSummary(sends, 'v1', items, '2026-11', today);
+
+  it('adds up each item at each sale price, from this branch and month only', () => {
+    expect(s.rows.map((r) => [r.name, r.qty, r.pricePaise, r.totalPaise])).toEqual([
+      ['Milk', 3.3, 6000, 19800],
+      ['Milk', 1, 6500, 6500],
+      ['Removed item', 0.2, 32000, 6400],
+    ]);
+    expect([s.totalPaise, s.items, s.deliveries]).toEqual([32700, 2, 3]);
+  });
+
+  it('agrees with what the statement bills for the month', () => {
+    const whole = sends.map((e) => ({ ...e, amount: e.lines.reduce((sum, l) => sum + l.line_total, 0) || e.amount }));
+    expect(monthStatement(whole, { id: 'v1', kind: 'branch', opening: 0 }, items, '2026-11', today).billedPaise).toBe(s.totalPaise);
+  });
+
+  it('prints the quantity, the sale price per unit and the total', () => {
+    const html = itemSummaryHtml({ summary: s, kitchenName: 'Le Laban Central Kitchen', partyName: 'Velachery', madeAt: new Date('2026-12-03T05:00:00Z') });
+    expect(html).toContain('Items sent');
+    expect(html).toContain('3.3 L');
+    expect(html).toContain(' / L');
+    expect(html).toContain('327');
   });
 });
 

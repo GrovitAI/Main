@@ -107,15 +107,13 @@ export type StatementDocument = {
   madeAt: Date;
 };
 
-/** An exported document, never app UI. No remote assets or scripts; `logo` is a data URI. */
-export function statementHtml({ statement: s, kitchenName, partyName, kind, madeAt }: StatementDocument, logo = ''): string {
+type DocumentHead = { title: string; kitchenName: string; label: string; month: string; from: string; to: string; partyName: string; madeAt: Date };
+
+/** The page both documents share. An exported document, never app UI: no remote assets or scripts; `logo` is a data URI. */
+function documentHtml({ title, kitchenName, label, month, from, to, partyName, madeAt }: DocumentHead, body: string, logo: string): string {
   const e = escapeHtml;
-  const money = (value: number): string => e(formatMoney(value / 100));
-  const month = kitchenMonthLabel(s.month);
-  const period = kitchenRangeLabel({ startDate: s.from, endDate: s.to });
-  const rows = s.rows.map((r) => `<tr><td class="date">${e(historyDateLabel(r.date))}</td><td><strong>${e(r.title)}</strong>${r.detail ? `<div class="detail">${e(r.detail)}</div>` : ''}</td><td class="number">${r.billPaise ? money(r.billPaise) : ''}</td><td class="number">${r.paidPaise ? money(r.paidPaise) : ''}</td><td class="number">${e(statementBalance(r.balancePaise))}</td></tr>`).join('');
-  const closing = s.closingPaise < 0 ? -s.closingPaise : s.closingPaise;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${e(`${partyName} statement ${month}`)}</title><style>
+  const name = kitchenMonthLabel(month);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${e(`${partyName} ${title} ${name}`)}</title><style>
     @page{size:A4;margin:14mm}body{font-family:Arial,sans-serif;color:${colors.textPrimary};font-size:12px;line-height:1.45;margin:0;padding:24px;background:${colors.surfaceElevated};-webkit-print-color-adjust:exact;print-color-adjust:exact}
     h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:0}p{margin:3px 0}header{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid ${colors.primary};padding-bottom:14px}
     .brand{display:flex;align-items:center;gap:14px}.logo{width:100px;height:auto;display:block}.right{text-align:right}section{margin:16px 0}
@@ -124,10 +122,81 @@ export function statementHtml({ statement: s, kitchenName, partyName, kind, made
     .number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.detail{color:${colors.textSecondary};font-size:11px}.carry td{background:${colors.surfaceTint};font-weight:bold}
     .totals{margin-left:auto;width:280px;break-inside:avoid}.totals p{display:flex;justify-content:space-between;gap:16px}.closing{border-top:2px solid ${colors.primary};padding-top:8px;font-size:15px;font-weight:bold}
     footer{border-top:1px solid ${colors.borderSoft};padding-top:10px;color:${colors.textSecondary};font-size:11px}@media print{body{padding:0}}
-    </style></head><body><header><div class="brand">${logo ? `<img class="logo" src="${logo}" alt="Le Laban">` : ''}<div><h2>${e(kitchenName)}</h2><p>${kind === 'branch' ? 'Branch' : 'Vendor'} statement</p></div></div><div class="right"><h1>${e(month)}</h1><p>${e(period)}</p></div></header>
+    </style></head><body><header><div class="brand">${logo ? `<img class="logo" src="${logo}" alt="Le Laban">` : ''}<div><h2>${e(kitchenName)}</h2><p>${e(label)}</p></div></div><div class="right"><h1>${e(name)}</h1><p>${e(kitchenRangeLabel({ startDate: from, endDate: to }))}</p></div></header>
     <section><strong>${e(partyName)}</strong></section>
-    <table><thead><tr><th>Date</th><th>Details</th><th class="number">Bill</th><th class="number">Payment</th><th class="number">Balance</th></tr></thead><tbody>
-    <tr class="carry"><td class="date">${e(historyDateLabel(s.from))}</td><td>Opening balance</td><td></td><td></td><td class="number">${e(statementBalance(s.openingPaise))}</td></tr>${rows || '<tr><td></td><td>No bills or payments this month</td><td></td><td></td><td></td></tr>'}</tbody></table>
-    <section class="totals"><p><span>Opening balance</span><span>${e(statementBalance(s.openingPaise))}</span></p><p><span>Bills (${s.bills})</span><span>${money(s.billedPaise)}</span></p><p><span>Payments (${s.payments})</span><span>${money(s.paidPaise)}</span></p><p class="closing"><span>${e(statementClosingLabel(s.closingPaise))}</span><span>${money(closing)}</span></p></section>
+    ${body}
     <footer><p>As recorded up to ${e(historyTimeLabel(madeAt.toISOString()))}.</p></footer></body></html>`;
+}
+
+export function statementHtml({ statement: s, kitchenName, partyName, kind, madeAt }: StatementDocument, logo = ''): string {
+  const e = escapeHtml;
+  const money = (value: number): string => e(formatMoney(value / 100));
+  const rows = s.rows.map((r) => `<tr><td class="date">${e(historyDateLabel(r.date))}</td><td><strong>${e(r.title)}</strong>${r.detail ? `<div class="detail">${e(r.detail)}</div>` : ''}</td><td class="number">${r.billPaise ? money(r.billPaise) : ''}</td><td class="number">${r.paidPaise ? money(r.paidPaise) : ''}</td><td class="number">${e(statementBalance(r.balancePaise))}</td></tr>`).join('');
+  const closing = s.closingPaise < 0 ? -s.closingPaise : s.closingPaise;
+  const body = `<table><thead><tr><th>Date</th><th>Details</th><th class="number">Bill</th><th class="number">Payment</th><th class="number">Balance</th></tr></thead><tbody>
+    <tr class="carry"><td class="date">${e(historyDateLabel(s.from))}</td><td>Opening balance</td><td></td><td></td><td class="number">${e(statementBalance(s.openingPaise))}</td></tr>${rows || '<tr><td></td><td>No bills or payments this month</td><td></td><td></td><td></td></tr>'}</tbody></table>
+    <section class="totals"><p><span>Opening balance</span><span>${e(statementBalance(s.openingPaise))}</span></p><p><span>Bills (${s.bills})</span><span>${money(s.billedPaise)}</span></p><p><span>Payments (${s.payments})</span><span>${money(s.paidPaise)}</span></p><p class="closing"><span>${e(statementClosingLabel(s.closingPaise))}</span><span>${money(closing)}</span></p></section>`;
+  return documentHtml({ title: 'statement', kitchenName, label: `${kind === 'branch' ? 'Branch' : 'Vendor'} statement`, month: s.month, from: s.from, to: s.to, partyName, madeAt }, body, logo);
+}
+
+// ─── Item-wise (task 344) ────────────────────────────────────────────────────
+
+export type ItemSummaryRow = { key: string; name: string; unit: string; qty: number; pricePaise: number; totalPaise: number };
+
+export type ItemSummary = {
+  month: string;
+  from: string;
+  to: string;
+  rows: ItemSummaryRow[];
+  totalPaise: number;
+  items: number;
+  deliveries: number;
+};
+
+/**
+ * What one branch was sent in a month, each item once with its total quantity. An item whose sale
+ * price changed in the month has one row per price, so every total is quantity × price.
+ */
+export function monthItemSummary(
+  entries: readonly KitchenEntry[],
+  partyId: string,
+  itemsById: ReadonlyMap<string, KitchenItem>,
+  month: string,
+  today: string,
+): ItemSummary {
+  const range = kitchenMonthRange(month, today);
+  const rows = new Map<string, ItemSummaryRow>();
+  const itemIds = new Set<string>();
+  let deliveries = 0;
+  let totalPaise = 0;
+  for (const entry of entries) {
+    if (entry.type !== 'sent' || entry.party_id !== partyId || entry.voided_at || entry.entry_date.slice(0, 7) !== month) continue;
+    deliveries += 1;
+    for (const line of entry.lines) {
+      const pricePaise = paise(line.price);
+      const key = `${line.item_id}:${pricePaise}`;
+      const item = itemsById.get(line.item_id);
+      const row = rows.get(key) ?? { key, name: item?.name ?? 'Removed item', unit: item?.unit ?? '', qty: 0, pricePaise, totalPaise: 0 };
+      row.qty = Math.round((row.qty + line.qty) * 1000) / 1000;
+      row.totalPaise += paise(line.line_total);
+      rows.set(key, row);
+      itemIds.add(line.item_id);
+      totalPaise += paise(line.line_total);
+    }
+  }
+  return {
+    month, from: range.startDate, to: range.endDate, totalPaise, items: itemIds.size, deliveries,
+    rows: [...rows.values()].sort((a, b) => a.name.localeCompare(b.name) || a.pricePaise - b.pricePaise),
+  };
+}
+
+export type ItemSummaryDocument = { summary: ItemSummary; kitchenName: string; partyName: string; madeAt: Date };
+
+export function itemSummaryHtml({ summary: s, kitchenName, partyName, madeAt }: ItemSummaryDocument, logo = ''): string {
+  const e = escapeHtml;
+  const money = (value: number): string => e(formatMoney(value / 100));
+  const rows = s.rows.map((r) => `<tr><td>${e(r.name)}</td><td class="number">${e(formatQty(r.qty, r.unit).trim())}</td><td class="number">${money(r.pricePaise)}${r.unit ? ` / ${e(r.unit === 'pcs' ? 'pc' : r.unit)}` : ''}</td><td class="number">${money(r.totalPaise)}</td></tr>`).join('');
+  const body = `<table><thead><tr><th>Item</th><th class="number">Total quantity</th><th class="number">Sale price</th><th class="number">Total</th></tr></thead><tbody>${rows || '<tr><td>Nothing sent this month</td><td></td><td></td><td></td></tr>'}</tbody></table>
+    <section class="totals"><p><span>Items</span><span>${s.items}</span></p><p><span>Deliveries</span><span>${s.deliveries}</span></p><p class="closing"><span>Total</span><span>${money(s.totalPaise)}</span></p></section>`;
+  return documentHtml({ title: 'items sent', kitchenName, label: 'Items sent', month: s.month, from: s.from, to: s.to, partyName, madeAt }, body, logo);
 }
