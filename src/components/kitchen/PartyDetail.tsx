@@ -3,7 +3,7 @@ import { Linking, Pressable, View, type LayoutChangeEvent } from 'react-native';
 import { Text } from '@/components/ui/Typography';
 import { router } from 'expo-router';
 import { backToKitchen } from '@/lib/pos/kitchen-nav';
-import { ArrowDownLeft, ArrowUp, ArrowUpRight, Flag, History, MessageCircle, Pencil, ShoppingBag, Trash2 } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUp, ArrowUpRight, FileText, Flag, History, MessageCircle, Pencil, ShoppingBag, Trash2 } from 'lucide-react-native';
 import { setKitchenPartyActive } from '@/lib/pos/kitchen-service';
 import { useKitchenAccess, useKitchenData, useKitchenStore } from '@/lib/pos/use-kitchen-store';
 import { confirmAction } from '@/lib/pos/dialogs';
@@ -18,6 +18,8 @@ import { Card, DateTile, Empty, GhostButton, KHeader, LinkButton, MoneyFigure, M
 import { useResponsive } from '@/lib/pos/useResponsive';
 import { EntryActions } from './EntryActions';
 import { useFetchedEntries } from './use-fetched-entries';
+import { ShareStatementSheet } from './ShareStatementSheet';
+import { hoverLink } from '@/lib/pos/web-hover';
 
 type Props = {
   partyId: string;
@@ -37,6 +39,7 @@ export function PartyDetail({ partyId, standalone = false, onRemoved }: Props) {
   const rows = useMemo(() => (party && own.entries ? statementRows(own.entries, partyId, party.kind, party.opening) : []), [own.entries, partyId, party]);
   const waiting = own.entries === null;
   const [open, setOpen] = useState<KitchenEntry | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { can, showAmounts } = useKitchenAccess();
   const [width, setWidth] = useState(0);
@@ -61,7 +64,7 @@ export function PartyDetail({ partyId, standalone = false, onRemoved }: Props) {
     });
     return () => { live = false; };
   }, [partyId, balance]);
-  useEffect(() => { setBucket(null); setOpenOnly(false); setQuery(''); }, [partyId]);
+  useEffect(() => { setBucket(null); setOpenOnly(false); setQuery(''); setSharing(false); }, [partyId]);
   const dues = loadedDues?.party === partyId ? loadedDues.list : null;
   const today = localDateKey();
   const dueById = useMemo(() => new Map((dues ?? []).filter((d) => d.entry_id !== null).map((d) => [d.entry_id as string, d])), [dues]);
@@ -123,11 +126,20 @@ export function PartyDetail({ partyId, standalone = false, onRemoved }: Props) {
   );
   const whatsapp = party.phone && phone ? (
     <Pressable onPress={() => void Linking.openURL(whatsappUrl('', party.phone)).catch(() => undefined)} accessibilityRole="link" accessibilityLabel={`WhatsApp ${party.name}`}
-      className="mt-2 min-h-11 flex-row items-center gap-1.5 self-start rounded-lg px-1 active:opacity-60">
+      className="min-h-11 flex-row items-center gap-1.5 rounded-lg px-1 active:opacity-60">
       <MessageCircle size={18} color={semantic.success} />
       <Text style={{ color: semantic.success, fontSize: 14, fontWeight: '700' }}>WhatsApp {party.name}</Text>
     </Pressable>
   ) : null;
+  // Task 343: the month's statement as a PDF; it shows amounts, so it needs both permissions.
+  const statement = can('reports.export') && showAmounts ? (
+    <Pressable onPress={() => { own.refresh(); setSharing(true); }} accessibilityRole="button" accessibilityLabel={`Share statement for ${party.name}`} {...hoverLink}
+      className="min-h-11 flex-row items-center gap-1.5 rounded-lg px-1 active:opacity-60">
+      <FileText size={phone ? 18 : 16} color={colors.primary} />
+      <Text style={{ color: colors.primary, fontSize: phone ? 14 : 13, fontWeight: '700' }}>Share statement</Text>
+    </Pressable>
+  ) : null;
+  const links = whatsapp || statement ? <View className="mt-2 flex-row flex-wrap items-center justify-between gap-x-4">{whatsapp}{statement}</View> : null;
   const actions = isBranch ? (
     <>
       {can('entries.receive') ? <View className={split ? undefined : 'flex-1'}><PrimaryButton label="Received" icon={phone ? ArrowDownLeft : undefined} onPress={() => router.push({ pathname: '/central-kitchen/received', params: { party: party.id } })} /></View> : null}
@@ -215,6 +227,7 @@ export function PartyDetail({ partyId, standalone = false, onRemoved }: Props) {
               <Card>
                 {figure}
                 <View className="mt-3 gap-2">{actions}</View>
+                {links}
                 {error ? <Notice text={error} /> : null}
               </Card>
             </Section>
@@ -230,12 +243,13 @@ export function PartyDetail({ partyId, standalone = false, onRemoved }: Props) {
               </View>
               <View className={desktop ? 'w-64 shrink-0 flex-row gap-2' : 'flex-row'} style={desktop ? undefined : { gap: 10, marginTop: 14 }}>{actions}</View>
             </View>
-            {whatsapp}
+            {links}
             {error ? <Notice text={error} /> : null}
           </Card>
           {history}
         </>
       )}
+      <ShareStatementSheet visible={sharing} onClose={() => setSharing(false)} party={party} entries={own.entries} error={own.error} onRetry={own.retry} itemsById={data.itemsById} />
       <EntryActions entry={open} onClose={() => setOpen(null)} itemsById={data.itemsById} partiesById={data.partiesById} />
     </View>
   );

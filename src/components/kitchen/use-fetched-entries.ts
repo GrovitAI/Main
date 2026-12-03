@@ -7,6 +7,8 @@ type Fetched = {
   entries: KitchenEntry[] | null;
   error: string | null;
   retry: () => void;
+  /** Asks again, keeping what is shown until the answer is in. */
+  refresh: () => void;
 };
 
 /**
@@ -30,6 +32,7 @@ export function useFetchedEntries(key: string | null, filter: KitchenEntryFilter
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, version, attempt]);
   const retry = useCallback(() => { setGot(null); setAttempt((n) => n + 1); }, []);
+  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
   const current = key !== null && got?.key === key ? got : null;
-  return { entries: current?.entries ?? null, error: current?.error ?? null, retry };
+  return { entries: current?.entries ?? null, error: current?.error ?? null, retry, refresh };
 }

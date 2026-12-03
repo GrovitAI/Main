@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { kitchenInvoiceHtml } from '@/lib/pos/kitchen-invoice-utils';
+import { statementHtml, type StatementDocument } from '@/lib/pos/kitchen-statement-utils';
 import type { KitchenInvoice } from '@/lib/pos/kitchen-invoice-types';
 import type { ServiceResult } from '@/lib/pos/kitchen-types';
 
@@ -27,17 +28,30 @@ export async function printInPage(html: string): Promise<ServiceResult<boolean>>
   return { data: true, error: null };
 }
 
+/** Web prints the page; a phone makes a PDF file and opens its share sheet. */
+async function printOrShare(html: string, dialogTitle: string): Promise<ServiceResult<boolean>> {
+  if (Platform.OS === 'web') return printInPage(html);
+  const Print = await import('expo-print'); const Sharing = await import('expo-sharing');
+  if (!await Sharing.isAvailableAsync()) return { data: null, error: 'PDF sharing is unavailable on this device.' };
+  const file = await Print.printToFileAsync({ html });
+  await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: '.pdf', dialogTitle });
+  return { data: true, error: null };
+}
+
 /** Print / Save PDF on web; Share PDF on a phone (needs a build with expo-print and expo-sharing). */
 export async function printKitchenInvoice(invoice: KitchenInvoice, checkedAt: Date): Promise<ServiceResult<boolean>> {
   try {
     // Task 309: the badge is loaded here, not with the app.
     const { PRINT_LOGO_DATA_URI } = await import('@/lib/pos/kitchen-print-logo');
     const html = kitchenInvoiceHtml(invoice, checkedAt, PRINT_LOGO_DATA_URI);
-    if (Platform.OS === 'web') return printInPage(html);
-    const Print = await import('expo-print'); const Sharing = await import('expo-sharing');
-    if (!await Sharing.isAvailableAsync()) return { data: null, error: 'PDF sharing is unavailable on this device.' };
-    const file = await Print.printToFileAsync({ html });
-    await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: '.pdf', dialogTitle: 'Kitchen invoice' });
-    return { data: true, error: null };
+    return await printOrShare(html, 'Kitchen invoice');
   } catch { return { data: null, error: 'Unable to print the invoice. Please try again.' }; }
+}
+
+/** Task 343: a branch's or vendor's month statement, by the same print and share path. */
+export async function printKitchenStatement(document: StatementDocument): Promise<ServiceResult<boolean>> {
+  try {
+    const { PRINT_LOGO_DATA_URI } = await import('@/lib/pos/kitchen-print-logo');
+    return await printOrShare(statementHtml(document, PRINT_LOGO_DATA_URI), `${document.partyName} statement`);
+  } catch { return { data: null, error: 'Unable to make the statement. Please try again.' }; }
 }

@@ -36,14 +36,14 @@ export const invoiceMoney = (paise: number): string => formatMoney(paise / 100);
 export const invoiceDate = (day: string): string => historyDateLabel(day);
 /** Timestamps are stored in UTC; the issue date is the India date, never the UTC prefix. */
 export const invoiceIssuedDate = (iso: string): string => { const day = historyRecordedDay(iso); return day ? historyDateLabel(day) : iso.slice(0, 10); };
-const escape = (v: string): string => v.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
+export const escapeHtml = (v: string): string => v.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 
 /**
  * HTML is an exported print document, never rendered as app UI. No remote assets or scripts.
  * Task 309: `logo` is the badge as a data URI, loaded only when printing (it is 160 KB).
  */
 export function kitchenInvoiceHtml(invoice: KitchenInvoice, checkedAt: Date = new Date(), logo = ''): string {
-  const e = escape; const money = (n: number): string => e(invoiceMoney(n));
+  const e = escapeHtml; const money = (n: number): string => e(invoiceMoney(n));
   // Task 322: each item once with its total quantity; the deliveries it came in are listed under the totals.
   const body = invoiceItems(invoice.deliveries).map(l => `<tr><td>${e(l.item_name)}</td><td class="number">${e(formatQty(l.qty, l.unit))}</td><td class="number">${money(l.price_paise)}</td><td class="number">${money(l.line_paise)}</td></tr>`).join('');
   const sends = [...invoice.deliveries].sort((a, b) => a.entry_date.localeCompare(b.entry_date))
