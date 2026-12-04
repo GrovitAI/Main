@@ -12,6 +12,7 @@ import {
   GitBranch,
   BookOpen,
   Landmark,
+  Truck,
 } from 'lucide-react-native';
 
 import type { PosSession, UserRole } from './session-context';
@@ -26,11 +27,16 @@ export type TabConfig = {
   label: string;
 };
 
+// Task 346: a branch's requests to the Central Kitchen. Every branch login but the accountant and
+// the brand owner, who answers requests from the kitchen's side.
+const SUPPLY_TAB: TabConfig = { name: 'supply', href: '/(app)/supply', icon: Truck, label: 'Supply' };
+
 // Cashier: POS-focused. No management screens.
 const CASHIER_TABS: TabConfig[] = [
   { name: 'index',    href: '/(app)/index',    icon: Receipt,   label: 'POS' },
   { name: 'orders',   href: '/(app)/orders',   icon: ShoppingCart, label: 'Orders' },
   { name: 'kitchen',  href: '/(app)/kitchen',  icon: ChefHat,   label: 'Kitchen' },
+  SUPPLY_TAB,
   { name: 'settings', href: '/(app)/settings', icon: Settings2, label: 'Settings' },
 ];
 
@@ -40,6 +46,7 @@ const MANAGER_TABS: TabConfig[] = [
   { name: 'orders',    href: '/(app)/orders',    icon: ShoppingCart, label: 'Orders' },
   { name: 'kitchen',   href: '/(app)/kitchen',   icon: ChefHat,     label: 'Kitchen' },
   { name: 'inventory', href: '/(app)/inventory', icon: Boxes,       label: 'Inventory' },
+  SUPPLY_TAB,
   { name: 'menu',      href: '/(app)/menu',      icon: BookOpen,    label: 'Menu' },
   { name: 'analytics', href: '/(app)/analytics', icon: BarChart3,   label: 'Reports' },
   { name: 'finance',   href: '/(app)/finance',   icon: Landmark,    label: 'Finance' },
@@ -63,6 +70,7 @@ const ADMIN_TABS: TabConfig[] = [
   { name: 'index',     href: '/(app)/index',     icon: Receipt,      label: 'POS' },
   { name: 'orders',    href: '/(app)/orders',    icon: ShoppingCart, label: 'Orders' },
   { name: 'inventory', href: '/(app)/inventory', icon: Boxes,        label: 'Inventory' },
+  SUPPLY_TAB,
   { name: 'menu',      href: '/(app)/menu',      icon: BookOpen,     label: 'Menu' },
   { name: 'analytics', href: '/(app)/analytics', icon: TrendingUp,   label: 'Analytics' },
   { name: 'finance',   href: '/(app)/finance',   icon: Landmark,     label: 'Finance' },
@@ -73,6 +81,7 @@ const ADMIN_TABS: TabConfig[] = [
 // Kitchen at a restaurant: the KOT display and printer settings only.
 const KITCHEN_TABS: TabConfig[] = [
   { name: 'kitchen',  href: '/(app)/kitchen',  icon: ChefHat,   label: 'Kitchen' },
+  SUPPLY_TAB,
   { name: 'settings', href: '/(app)/settings', icon: Settings2, label: 'Settings' },
 ];
 
@@ -113,6 +122,7 @@ export const MOBILE_TABS: TabConfig[] = [
   { name: 'analytics', href: '/(app)/analytics', icon: TrendingUp, label: 'Analytics' },
   { name: 'finance',   href: '/(app)/finance',   icon: Landmark,   label: 'Finance' },
   { name: 'inventory', href: '/(app)/inventory', icon: Boxes,      label: 'Inventory' },
+  SUPPLY_TAB,
   { name: 'menu',      href: '/(app)/menu',      icon: BookOpen,   label: 'Menu' },
   { name: 'staff',     href: '/(app)/staff',     icon: Users,      label: 'Staff' },
   { name: 'branches',  href: '/(app)/branches',  icon: GitBranch,  label: 'Branches' },
@@ -143,6 +153,7 @@ export const APP_TAB_ROUTE_NAMES = [
   'orders',
   'kitchen',
   'inventory',
+  'supply',
   'settings',
   'dashboard',
   'analytics',
@@ -172,7 +183,8 @@ function getConfiguredTabsForRole(role: UserRole, isPhone: boolean): TabConfig[]
   if (role === 'kitchen') return KITCHEN_TABS;
   if (usesManagementTabs(isPhone)) {
     if (role === 'accountant') return ACCOUNTANT_TABS;
-    if (role === 'owner' || role === 'admin') return MOBILE_TABS;
+    if (role === 'admin') return MOBILE_TABS;
+    if (role === 'owner') return MOBILE_TABS.filter((tab) => tab.name !== 'supply');
     if (role === 'manager') return MOBILE_TABS.filter((tab) => !OWNER_ONLY_MOBILE_TABS.has(tab.name));
     return MOBILE_TABS.filter(
       (tab) => !OWNER_ONLY_MOBILE_TABS.has(tab.name) && !MANAGER_AND_ABOVE_MOBILE_TABS.has(tab.name),
