@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
-import { router } from 'expo-router';
-import { ArrowDownLeft, ArrowDownWideNarrow, ArrowUpRight, Plus } from 'lucide-react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { ArrowDownLeft, ArrowDownWideNarrow, ArrowUpRight, ChevronRight, Plus } from 'lucide-react-native';
 import { Text } from '@/components/ui/Typography';
 import { semantic } from '@/lib/pos/brand';
 import { useKitchenAccess, useKitchenData } from '@/lib/pos/use-kitchen-store';
@@ -12,11 +12,14 @@ import { oldestByParty, sinceLabel, sortParties, type PartySort } from '@/lib/po
 import { branchActivity, branchNote, type DayAmount } from '@/lib/pos/kitchen-branch-hub-utils';
 import type { KitchenParty } from '@/lib/pos/kitchen-types';
 import { BranchMoves } from './BranchMoves';
+import { BranchRequests } from './BranchRequests';
+import { fetchKitchenSupply } from '@/lib/pos/supply-service';
+import type { SupplyList } from '@/lib/pos/supply-utils';
 import { InvoiceWorkspace } from './InvoiceWorkspace';
 import { ReportSelect } from './ReportSelect';
 import { Avatar, Empty, GhostButton, IconButton, KHeader, KScreen, Notice, PrimaryButton, Row, SearchBox, Segmented, SkeletonRows } from './ui';
 
-type HubTab = 'branches' | 'sent' | 'received' | 'invoices';
+type HubTab = 'branches' | 'requests' | 'sent' | 'received' | 'invoices';
 type BranchLine = { party: KitchenParty; balance: number; last: string | null };
 
 const addBranch = (): void => router.push({ pathname: '/central-kitchen/party-form', params: { kind: 'branch' } });
@@ -44,9 +47,21 @@ export function BranchHub() {
     return () => { live = false; };
   }, [data.balances]);
 
+  // Task 346: what the branches have asked for, looked at each time the page is shown.
+  const [supply, setSupply] = useState<SupplyList | null>(null);
+  const [supplyFailed, setSupplyFailed] = useState<string | null>(null);
+  const loadSupply = useCallback(async (): Promise<void> => {
+    const res = await fetchKitchenSupply();
+    if (res.data) setSupply(res.data);
+    setSupplyFailed(res.error);
+  }, []);
+  useFocusEffect(useCallback(() => { void loadSupply(); }, [loadSupply]));
+  const waiting = supply?.waiting.length ?? 0;
+
   const mayInvoices = can('invoices.create') || can('invoices.receive') || can('invoices.cancel');
   const tabs: { value: HubTab; label: string }[] = [
     { value: 'branches', label: 'Branches' },
+    { value: 'requests', label: 'Requests' },
     { value: 'sent', label: 'Sent' },
     { value: 'received', label: 'Received' },
     ...(mayInvoices ? [{ value: 'invoices' as const, label: 'Invoices' }] : []),
@@ -86,7 +101,7 @@ export function BranchHub() {
       <KHeader title="Branches" right={wide ? <View className="flex-row items-center gap-2.5">{actions ? <View className="w-[320px] flex-row gap-2.5">{actions}</View> : null}{add}</View> : add ?? undefined} />
       {!wide && actions ? <View className="mb-2.5 flex-row gap-2.5">{actions}</View> : null}
       <View className={wide ? 'flex-row items-center justify-between gap-4' : ''}>
-        <View style={wide ? { width: tabs.length * 120 } : undefined}>
+        <View style={wide ? { width: tabs.length * 112 } : undefined}>
           <Segmented options={tabs} value={tab} onChange={setTab} />
         </View>
         {wide && tab === 'branches' ? <View className="min-w-0 max-w-[420px] flex-1">{finder}</View> : null}
@@ -95,6 +110,7 @@ export function BranchHub() {
   );
 
   if (tab === 'invoices' && mayInvoices) return <InvoiceWorkspace listHeader={header} />;
+  if (tab === 'requests') return <BranchRequests header={header} list={supply} error={supplyFailed} onReload={loadSupply} />;
   if (tab === 'sent' || tab === 'received') return <BranchMoves key={tab} type={tab} header={header} wide={wide} />;
 
   const lastText = (day: DayAmount | null | undefined): string => day
@@ -105,6 +121,13 @@ export function BranchHub() {
     <View>
       {header}
       {data.error ? <Notice text={data.error} /> : null}
+      {waiting > 0 ? (
+        <Pressable onPress={() => setTab('requests')} accessibilityRole="button" accessibilityLabel={`${waiting} supply ${waiting === 1 ? 'request' : 'requests'} waiting`}
+          className="mt-2.5 min-h-11 flex-row items-center justify-between gap-3 rounded-xl px-3.5 active:opacity-70 web:focus-visible:border web:focus-visible:border-primary" style={{ backgroundColor: semantic.warningSoft }}>
+          <Text className="text-sm font-extrabold" style={{ color: semantic.warning }}>{waiting} {waiting === 1 ? 'request' : 'requests'} waiting</Text>
+          <ChevronRight size={18} color={semantic.warning} />
+        </Pressable>
+      ) : null}
       {!wide ? <View className="mt-2.5">{finder}</View> : null}
       {wide ? (
         <View className="mt-3 flex-row gap-3 rounded-t-[18px] border border-border-soft bg-surface-tint px-4 py-2.5">

@@ -20,7 +20,8 @@ describe('Daily work navigation', () => {
     onWeb(() => {
       expect(getDailyWorkPhoneTabs(role).map((tab) => tab.name)).toEqual(['analytics', 'central-kitchen', 'inventory', 'more']);
       const secondary = getMoreGroups(role, true).flatMap((group) => group.tabs.map((tab) => tab.name));
-      expect(secondary).toEqual(['menu', 'staff', 'branches', 'settings']);
+      // Task 346: a branch owner (admin) also has Supply; the brand owner does not.
+      expect(secondary).toEqual(role === 'admin' ? ['supply', 'menu', 'staff', 'branches', 'settings'] : ['menu', 'staff', 'branches', 'settings']);
       const mounted = getDailyWorkTabs(role, true).map((tab) => tab.name);
       secondary.forEach((name) => expect(mounted).toContain(name));
       expect(mounted).not.toContain('index');
@@ -53,7 +54,7 @@ describe('Daily work navigation', () => {
 
   it('retains admin POS in the compact bar without exposing desktop Branches', () => onWeb(() => {
     expect(getDailyWorkDesktopTabs('admin').map(tab => tab.name)).toEqual(['index', 'orders', 'inventory', 'analytics', 'central-kitchen', 'more']);
-    expect(getMoreGroups('admin', false).flatMap(group => group.tabs.map(tab => tab.name))).toEqual(['menu', 'staff', 'settings']);
+    expect(getMoreGroups('admin', false).flatMap(group => group.tabs.map(tab => tab.name))).toEqual(['supply', 'menu', 'staff', 'settings']);
   }));
 
   it.each<UserRole>(['cashier', 'kitchen', 'accountant'])('leaves %s navigation and access unchanged', (role) => onWeb(() => {

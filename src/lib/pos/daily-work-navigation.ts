@@ -11,7 +11,7 @@ const MORE_TAB: TabConfig = { name: 'more', href: '/(app)/more', icon: Ellipsis,
 const KITCHEN_TAB: TabConfig = {
   name: 'central-kitchen', href: KITCHEN_HOME, icon: ChefHat, label: 'Central Kitchen',
 };
-const BUSINESS_NAMES = ['finance', 'menu'];
+const BUSINESS_NAMES = ['supply', 'finance', 'menu'];
 const ADMINISTRATION_NAMES = ['staff', 'branches', 'settings'];
 const PHONE_PRIMARY_NAMES: ReadonlySet<string> = new Set(['analytics', 'inventory']);
 

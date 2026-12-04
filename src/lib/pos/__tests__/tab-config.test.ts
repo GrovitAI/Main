@@ -38,9 +38,9 @@ const nativeTabletNames = (role: UserRole): string[] =>
 
 describe('getTabsForRole on phones', () => {
   it('gives owners and admins the full mobile tab set', () => {
-    const expected = ['analytics', 'inventory', 'menu', 'staff', 'branches', 'settings'];
-    expect(webNames('owner', true)).toEqual(expected);
-    expect(webNames('admin', true)).toEqual(expected);
+    expect(webNames('owner', true)).toEqual(['analytics', 'inventory', 'menu', 'staff', 'branches', 'settings']);
+    // Task 346: a branch owner also asks the kitchen for supplies; the brand owner answers from the kitchen.
+    expect(webNames('admin', true)).toEqual(['analytics', 'inventory', 'supply', 'menu', 'staff', 'branches', 'settings']);
   });
 
   it.each<UserRole>(['manager', 'cashier'])(
@@ -53,8 +53,8 @@ describe('getTabsForRole on phones', () => {
   );
 
   it('still gives managers and cashiers somewhere to work', () => {
-    expect(webNames('manager', true)).toEqual(['analytics', 'inventory', 'menu', 'settings']);
-    expect(webNames('cashier', true)).toEqual(['analytics', 'inventory', 'menu', 'settings']);
+    expect(webNames('manager', true)).toEqual(['analytics', 'inventory', 'supply', 'menu', 'settings']);
+    expect(webNames('cashier', true)).toEqual(['analytics', 'inventory', 'supply', 'menu', 'settings']);
   });
 
   it('defers finance on phones for managers as well as cashiers', () => {
@@ -63,8 +63,8 @@ describe('getTabsForRole on phones', () => {
   });
 
   it('leaves the kitchen role on its own two tabs', () => {
-    expect(webNames('kitchen', true)).toEqual(['kitchen', 'settings']);
-    expect(webNames('kitchen', false)).toEqual(['kitchen', 'settings']);
+    expect(webNames('kitchen', true)).toEqual(['kitchen', 'supply', 'settings']);
+    expect(webNames('kitchen', false)).toEqual(['kitchen', 'supply', 'settings']);
   });
 
   it('keeps accountants on Settings while finance is deferred, with a valid home on every device', () => {
@@ -91,6 +91,18 @@ describe('getTabsForRole on phones', () => {
 });
 
 describe('getTabsForRole on tablets and desktop browsers', () => {
+  it('gives the Supply tab to every branch login, not to the brand owner or the accountant', () => {
+    for (const role of ['admin', 'manager', 'cashier', 'kitchen'] as const) {
+      expect(webNames(role, false)).toContain('supply');
+      expect(webNames(role, true)).toContain('supply');
+    }
+    for (const role of ['owner', 'accountant'] as const) {
+      expect(webNames(role, false)).not.toContain('supply');
+      expect(webNames(role, true)).not.toContain('supply');
+      expect(nativeTabletNames(role)).not.toContain('supply');
+    }
+  });
+
   it('puts menu management one tap away for everyone who manages the menu', () => {
     for (const role of ['owner', 'admin', 'manager'] as const) {
       expect(webNames(role, false)).toContain('menu');
@@ -132,11 +144,11 @@ describe('getTabsForRole in the installed app', () => {
 
   it('gives an iPad the same management tabs a phone gets', () => {
     expect(nativeTabletNames('owner')).toEqual(['analytics', 'inventory', 'menu', 'staff', 'branches', 'settings']);
-    expect(nativeTabletNames('manager')).toEqual(['analytics', 'inventory', 'menu', 'settings']);
+    expect(nativeTabletNames('manager')).toEqual(['analytics', 'inventory', 'supply', 'menu', 'settings']);
   });
 
   it('still routes a restaurant kitchen login to the kitchen display', () => {
-    expect(nativeTabletNames('kitchen')).toEqual(['kitchen', 'settings']);
+    expect(nativeTabletNames('kitchen')).toEqual(['kitchen', 'supply', 'settings']);
     expect(getDefaultHrefForRole('kitchen', true)).toBe('/(app)/kitchen');
     expect(getDefaultHrefForRole('kitchen', false)).toBe('/(app)/kitchen');
   });

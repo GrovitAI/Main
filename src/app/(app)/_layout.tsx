@@ -70,6 +70,7 @@ const TAB_ROUTE_MAP: Record<AppTabRouteName, string> = {
   orders: '/orders',
   kitchen: '/kitchen',
   inventory: '/inventory',
+  supply: '/supply',
   settings: '/settings',
   dashboard: '/dashboard',
   analytics: '/analytics',
