@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Share, View } from 'react-native';
+import { Keyboard, Linking, Platform, Share, View } from 'react-native';
 import { Text } from '@/components/ui/Typography';
 import { useLocalSearchParams } from 'expo-router';
 import { backToKitchen } from '@/lib/pos/kitchen-nav';
@@ -15,14 +15,16 @@ import { useResponsive } from '@/lib/pos/useResponsive';
 import { buzz } from '@/lib/pos/kitchen-haptics';
 import { useDateGuard, PartyPicker, draftToLines, isValidDateKey, typedLines } from '@/components/kitchen/forms';
 import { NoteRow, TotalBar, WhenRow, WhoRow } from '@/components/kitchen/EntryRows';
-import { ItemLines, ItemSearch, LinePad, startRate, useDraftLines } from '@/components/kitchen/EntryLines';
+import { ItemSearch, LinePad, startRate, useDraftLines } from '@/components/kitchen/EntryLines';
+import { SlipLines } from '@/components/kitchen/SlipLines';
 import { useEditEntry } from '@/components/kitchen/use-edit-entry';
 
 const EDITABLE: readonly KitchenEntryType[] = ['sent'];
 
 /**
- * Items to a branch (task 280, owner's layout): who it goes to as round circles, then rows, then
- * the items with − and + and a rate on each. Finished goods and raw materials both go. The rate
+ * Items to a branch, as a slip (task 347, owner's pick): who it goes to, the items to search or
+ * tap, then each line with its rate and a box to type the quantity into; the day and note follow
+ * (beside the slip on a computer). Finished goods and raw materials both go. The rate
  * starts at the item's set price; an item without one asks for it, and the rate typed becomes
  * its price for next time. Stock goes down; the branch owes the total.
  */
@@ -149,31 +151,47 @@ export default function SendScreen() {
     <SettingsGroup>
       <WhoRow name={party.name} sub={showAmounts ? (balanceNow > 0 ? `Owes ${formatMoney(balanceNow)}` : balanceNow < 0 ? `${formatMoney(-balanceNow)} in credit` : 'Settled up') : undefined}
         onChange={editing ? undefined : () => setPartyId(null)} />
-      <WhenRow date={date} onChange={setDate} lockReason={lockReason} onLockReason={setLockReason} />
-      <NoteRow value={note} onChange={setNote} />
     </SettingsGroup>
   ) : (
     <Field label="To">
       <PartyPicker kind="branch" parties={data.parties} balances={data.balances} value={partyId} onChange={setPartyId} />
     </Field>
   );
+  const details = party ? (
+    <View className="mt-3">
+      <SettingsGroup>
+        <WhenRow date={date} onChange={setDate} lockReason={lockReason} onLockReason={setLockReason} />
+        <NoteRow value={note} onChange={setNote} />
+      </SettingsGroup>
+    </View>
+  ) : null;
+  const onSlip = order.filter((id) => id in lines).length;
   const items = (
-    <Field label={withQty.length ? `Items · ${withQty.length}` : 'Items'}>
-      <ItemSearch items={data.items} mode="sell" lines={lines} picks={picks} showAmounts={showAmounts} onAdd={(it) => draft.add(it, startRate(it, 'sell'), phone)} />
-      <ItemLines typed={!phone} onType={draft.update} focusItemId={draft.lastAdded} items={data.itemsById} lines={lines} order={order} onChange={draft.change} active={active} showAmounts={showAmounts}
-        onOpen={(itemId, field) => draft.setActive({ itemId, field })} />
-    </Field>
+    <View>
+      <View className="mt-2.5">
+        <ItemSearch items={data.items} mode="sell" lines={lines} picks={picks} showAmounts={showAmounts} onAdd={(it) => draft.add(it, startRate(it, 'sell'))} />
+      </View>
+      {onSlip > 0 ? (
+        <Field label={`On this slip · ${onSlip}`}>
+          <SlipLines items={data.itemsById} lines={lines} order={order} onChange={draft.change} onType={draft.update} showAmounts={showAmounts}
+            typedRate={!phone} focusItemId={draft.lastAdded} onRate={(itemId) => { Keyboard.dismiss(); draft.setActive({ itemId, field: 'rate' }); }} />
+        </Field>
+      ) : null}
+    </View>
   );
 
   return (
     <KeyboardAvoider>
-      <KScreen footer={footer}>
+      <KScreen footer={phone ? footer : undefined}>
         <KHeader title={editing ? 'Edit send' : 'Send'} onBack={() => backToKitchen()} />
         {missing ? <Notice text="That entry cannot be edited here: it is deleted, older than three months, or not a send." /> : null}
-        {phone ? <>{who}{items}</> : (
+        {phone ? <>{who}{items}{details}</> : (
           <View className="flex-row" style={{ gap: 20 }}>
-            <View style={{ width: 340 }}>{who}</View>
-            <View className="min-w-0 flex-1" style={{ marginTop: party ? -10 : 0 }}>{items}</View>
+            <View style={{ width: 340 }}>{who}{details}</View>
+            <View className="min-w-0 flex-1" style={{ marginTop: party ? -10 : 0 }}>
+              {items}
+              <View className="mt-4">{footer}</View>
+            </View>
           </View>
         )}
         {error ? <Notice text={error} /> : null}

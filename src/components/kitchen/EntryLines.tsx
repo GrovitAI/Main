@@ -94,7 +94,7 @@ const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object
  * − qty + control, or the rate. While it is being typed the text is kept as typed ("2." stays
  * "2."); otherwise it shows the line's figure, so − and + still move it.
  */
-function TypedFigure({ value, onChange, decimals, label, placeholder, prefix, suffix, autoFocus, invalid, framed }: {
+export function TypedFigure({ value, onChange, decimals, label, placeholder, prefix, suffix, autoFocus, invalid, framed }: {
   value: string; onChange: (text: string) => void; decimals: number; label: string; placeholder: string;
   prefix?: string; suffix?: string; autoFocus?: boolean; invalid?: boolean;
   /** The rate sits in a bordered box; the quantity sits in the − + well. */

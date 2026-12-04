@@ -58,7 +58,7 @@ export function TotalBar({ caption, total, showTotal, children }: { caption: str
   return (
     <View className="flex-row items-center" style={{ gap: 12 }}>
       <View className="min-w-0 flex-1">
-        <Text className="text-xs font-bold text-text-secondary" numberOfLines={1}>{caption}</Text>
+        <Text className="text-xs font-bold text-text-secondary" numberOfLines={2}>{caption}</Text>
         {showTotal ? <Text className="text-[22px] font-extrabold text-text-primary" style={{ letterSpacing: -0.3, fontVariant: ['tabular-nums'] }} numberOfLines={1}>{total}</Text> : null}
       </View>
       <View style={{ flex: 1.3 }}>{children}</View>

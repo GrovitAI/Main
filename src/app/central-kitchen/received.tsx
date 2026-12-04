@@ -9,7 +9,7 @@ import { useKitchenData, useKitchenStore } from '@/lib/pos/use-kitchen-store';
 import { allocateAcross, formatMoney, localDateKey, parseAmount, partyBalanceOf } from '@/lib/pos/kitchen-utils';
 import type { KitchenEntryType, KitchenMode, KitchenOpenDocument, PostEntryInput } from '@/lib/pos/kitchen-types';
 import { KeyboardAvoider } from '@/components/ui/KeyboardAvoider';
-import { Field, KHeader, KScreen, LinkButton, Notice, PrimaryButton, SelectRow, SettingsGroup, TextField, useSavedThen } from '@/components/kitchen/ui';
+import { Field, KHeader, KScreen, Notice, PrimaryButton, SelectRow, SettingsGroup, TextField, useSavedThen } from '@/components/kitchen/ui';
 import { FifoPreview, usePartyDues } from '@/components/kitchen/Dues';
 import { withCovers } from '@/lib/pos/kitchen-dues-utils';
 import { useResponsive } from '@/lib/pos/useResponsive';
@@ -26,9 +26,9 @@ const PAID_IN: readonly { value: KitchenMode; label: string }[] = [
 ];
 
 /**
- * Money from a branch (task 280, owner's layout): the branch as round circles, then rows (paid
- * in, when, note), the sends it is for if any, and the amount in a panel at the bottom on a phone.
- * Any amount; it comes off what the branch owes.
+ * Money from a branch (task 347, owner's pick "tick the sends"): the branch, its open sends to
+ * tick, then the amount and rows (paid in, when, note). Ticking fills the amount until one is
+ * typed. Any amount; it comes off what the branch owes. A computer puts the amount beside the list.
  */
 export default function ReceivedScreen() {
   const data = useKitchenData();
@@ -68,8 +68,7 @@ export default function ReceivedScreen() {
   const balanceNow = partyBalanceOf(data.balances, partyId);
   const tickedDocs = useMemo(() => docs.filter((d) => ticked.has(d.entry_id)), [docs, ticked]);
   const covers = useMemo(() => allocateAcross(tickedDocs, amount), [tickedDocs, amount]);
-  // Task 317: what the money not matched by hand clears, oldest first; choosing sends is a link away.
-  const [docsOpen, setDocsOpen] = useState(false);
+  // Task 317: what the money not matched by hand clears, oldest first.
   const branchDues = usePartyDues(editing ? null : partyId);
   const coveredSum = covers.reduce((sum, c) => sum + c.amount, 0);
   const fifo = !editing && partyId ? <FifoPreview dues={withCovers(branchDues.dues, covers)} amount={Math.round((amount - coveredSum) * 100) / 100} kind="branch" loading={branchDues.loading} /> : null;
@@ -120,42 +119,53 @@ export default function ReceivedScreen() {
     <Text className="mt-1.5 text-xs font-semibold text-text-secondary">{after < 0 ? `${formatMoney(-after)} paid ahead after this` : after === 0 ? 'Settled up after this' : `${formatMoney(after)} still owed after this`}</Text>
   ) : null;
 
-  const rows = party ? (
-    <>
-      <SettingsGroup>
-        <WhoRow name={party.name} sub={balanceNow > 0 ? `Owes ${formatMoney(balanceNow)}` : balanceNow < 0 ? `${formatMoney(-balanceNow)} in credit` : 'Settled up'} onChange={editing ? undefined : () => { setPartyId(null); setTicked(new Set()); }} />
-        {phone ? <AmountRow amount={amount} open={padOpen} onPress={() => setPadOpen((o) => !o)} /> : null}
-        <SelectRow label="Paid in" value={mode} options={PAID_IN} onChange={setMode} />
-        <WhenRow date={date} onChange={setDate} lockReason={lockReason} onLockReason={setLockReason} />
-        <NoteRow value={note} onChange={setNote} />
-      </SettingsGroup>
-      {phone ? <>{afterLine}{fifo}</> : null}
-      {docsOpen || editing ? (
-        <Field label="Against which sends" optional>
-          <OpenDocsPicker partyId={partyId} kind="branch" itemsById={data.itemsById} ticked={ticked} onChange={onTick} reopenPaymentId={editing?.id} />
-        </Field>
-      ) : <View className="mt-1 items-start"><LinkButton label="Choose sends" onPress={() => setDocsOpen(true)} /></View>}
-    </>
+  const who = party ? (
+    <SettingsGroup>
+      <WhoRow name={party.name} sub={balanceNow > 0 ? `Owes ${formatMoney(balanceNow)}` : balanceNow < 0 ? `${formatMoney(-balanceNow)} in credit` : 'Settled up'} onChange={editing ? undefined : () => { setPartyId(null); setTicked(new Set()); }} />
+    </SettingsGroup>
   ) : (
     <Field label="From">
       <PartyPicker kind="branch" parties={data.parties} balances={data.balances} value={partyId} onChange={(id) => { setPartyId(id); setTicked(new Set()); }} />
     </Field>
   );
+  const sends = party ? (
+    <Field label={tickedDocs.length ? `Which sends is this for · ${tickedDocs.length} ticked` : 'Which sends is this for'} optional={tickedDocs.length === 0}>
+      <OpenDocsPicker partyId={partyId} kind="branch" itemsById={data.itemsById} ticked={ticked} onChange={onTick} reopenPaymentId={editing?.id} limit={6} />
+    </Field>
+  ) : null;
+  const details = party ? (
+    <SettingsGroup>
+      {phone ? <AmountRow amount={amount} open={padOpen} onPress={() => setPadOpen((o) => !o)} /> : null}
+      <SelectRow label="Paid in" value={mode} options={PAID_IN} onChange={setMode} />
+      <WhenRow date={date} onChange={setDate} lockReason={lockReason} onLockReason={setLockReason} />
+      <NoteRow value={note} onChange={setNote} />
+    </SettingsGroup>
+  ) : null;
 
   return (
     <KeyboardAvoider>
-      <KScreen footer={phone && padOpen && !!party ? <AmountPad value={amountText} onChange={onAmount} onDone={() => setPadOpen(false)} save={canSave ? saveButton : undefined} /> : saveButton}>
+      <KScreen footer={!phone ? undefined : padOpen && party ? <AmountPad value={amountText} onChange={onAmount} onDone={() => setPadOpen(false)} save={canSave ? saveButton : undefined} /> : saveButton}>
         <KHeader title={editing ? 'Edit receipt' : 'Received'} onBack={() => backToKitchen()} />
         {missing ? <Notice text="That entry cannot be edited here: it is deleted, older than three months, or not a receipt." /> : null}
-        {phone ? rows : (
+        {phone ? (
+          <>
+            {who}{sends}
+            {details ? <View className="mt-3">{details}</View> : null}
+            {afterLine}{fifo}
+          </>
+        ) : (
           <View className="flex-row" style={{ gap: 20 }}>
-            <View className="min-w-0 flex-1">{rows}</View>
-            <View className="min-w-0 flex-1">
-              <Field label="Amount">
-                <TextField value={amountText} onChange={onAmount} label="Amount" placeholder="0" keyboardType="decimal-pad" prefix="₹" big autoFocus={!!params.party} />
-                {afterLine}{fifo}
-              </Field>
-            </View>
+            <View className="min-w-0 flex-1">{who}{sends}</View>
+            {party ? (
+              <View className="min-w-0 flex-1">
+                <Field label="Amount">
+                  <TextField value={amountText} onChange={onAmount} label="Amount" placeholder="0" keyboardType="decimal-pad" prefix="₹" big autoFocus={!!params.party} />
+                  {afterLine}{fifo}
+                </Field>
+                <View className="mt-3">{details}</View>
+                <View className="mt-3">{saveButton}</View>
+              </View>
+            ) : null}
           </View>
         )}
         {error ? <Notice text={error} /> : null}

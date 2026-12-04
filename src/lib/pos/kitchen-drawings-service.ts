@@ -21,6 +21,8 @@ export type DrawingsSummary = { owners: DrawingOwner[]; rows: DrawingRow[]; cate
 export type DrawingInput = {
   owner_id: string; kind: DrawingKind; amount_paise: number; draw_date: string;
   account?: MoneyAccount | null; category?: string | null; note?: string | null; request_key: string;
+  /** Task 348: money in may take more than Cash or Bank shows, when the owner switches it on. */
+  overdraw?: boolean;
 };
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -83,6 +85,7 @@ export async function recordDrawing(input: DrawingInput): Promise<ServiceResult<
       tenant_id: p_tenant_id, branch_id: p_branch_id, owner_id: input.owner_id, kind: input.kind, amount_paise: input.amount_paise,
       draw_date: input.draw_date, account: input.kind === 'spend' || input.kind === 'opening' ? null : input.account ?? null,
       category: input.kind === 'spend' ? input.category?.trim() || null : null, note: input.note?.trim() || null, request_key: input.request_key,
+      overdraw: input.kind === 'in' && input.overdraw === true,
     } });
     if (error || typeof data !== 'string') return { data: null, error: explain(error, true) };
     return { data, error: null };
