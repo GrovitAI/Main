@@ -15,7 +15,7 @@ import { useKitchenAccess, useKitchenStore } from '@/lib/pos/use-kitchen-store';
 import { kitchenCalendarDays, kitchenMonthLabel, shiftKitchenMonth } from '@/lib/pos/kitchen-analytics-utils';
 import { KITCHEN_MODES, formatDayLabel, formatLongDate, formatMoney, formatQty, lineTotal, linesTotal, localDateKey, matchesSearch, stepFor, typeLabel } from '@/lib/pos/kitchen-utils';
 import type { KitchenItem, KitchenMode, KitchenOpenDocument, KitchenParty, KitchenPartyBalance, KitchenPartyKind } from '@/lib/pos/kitchen-types';
-import { AddChip, Avatar, ChoiceButtons, Chips, Field, Notice, PrimaryButton, QtyStepper, SearchBox, Segmented, TextField, Tick, type ChipOption } from './ui';
+import { AddChip, Avatar, ChoiceButtons, Chips, Field, LinkButton, Notice, PrimaryButton, QtyStepper, SearchBox, Segmented, TextField, Tick, type ChipOption } from './ui';
 
 // ─── Who ─────────────────────────────────────────────────────────────────────
 
@@ -407,15 +407,18 @@ type OpenDocsPickerProps = {
   onChange: (docs: KitchenOpenDocument[], ticked: Set<string>) => void;
   /** The payment being edited: what it covers is offered again, ticked. */
   reopenPaymentId?: string;
+  /** Task 347: how many to list before "Show all"; ticked ones are always listed. */
+  limit?: number;
 };
 
 /**
  * The pay-later buys (for a vendor) or the sends (for a branch) still open.
  * Ticking one tells the form what this money is for; the form fills the amount.
  */
-export function OpenDocsPicker({ partyId, kind, itemsById, ticked, onChange, reopenPaymentId }: OpenDocsPickerProps) {
+export function OpenDocsPicker({ partyId, kind, itemsById, ticked, onChange, reopenPaymentId, limit }: OpenDocsPickerProps) {
   const [docs, setDocs] = useState<KitchenOpenDocument[]>([]);
   const [loading, setLoading] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const entries = useKitchenStore((s) => s.entries);
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
 
@@ -444,13 +447,14 @@ export function OpenDocsPicker({ partyId, kind, itemsById, ticked, onChange, reo
 
   if (!partyId) return null;
   const noun = kind === 'vendor' ? 'bills' : 'sends';
+  const listed = limit === undefined || showAll ? docs : docs.filter((d, i) => i < limit || ticked.has(d.entry_id));
   if (!loading && docs.length === 0) {
     return <Text className="text-text-secondary" style={{ fontSize: 13, fontWeight: '600' }}>No open {noun}.</Text>;
   }
   return (
     <View className="rounded-2xl border border-border-soft bg-surface-elevated" style={{ paddingHorizontal: 14, overflow: 'hidden' }}>
       {loading ? <Text className="text-text-secondary" style={{ fontSize: 13, fontWeight: '600', paddingVertical: 14 }}>Looking up open {noun}…</Text> : null}
-      {docs.map((d) => {
+      {listed.map((d) => {
         const on = ticked.has(d.entry_id);
         const e = entryById.get(d.entry_id);
         // Task 315: a Pay later expense and Pending from earlier have no items; their particular or note says what they were.
@@ -465,6 +469,7 @@ export function OpenDocsPicker({ partyId, kind, itemsById, ticked, onChange, reo
               onChange(docs, next);
             }}
             accessibilityRole="checkbox"
+            aria-checked={on}
             accessibilityState={{ checked: on }}
             accessibilityLabel={`${typeLabel(d.type)} of ${formatDayLabel(d.entry_date)}, ${formatMoney(d.open)} open`}
             // Task 226: the row reaches the card edges so its hover does; the divider stays inset.
@@ -486,6 +491,11 @@ export function OpenDocsPicker({ partyId, kind, itemsById, ticked, onChange, reo
           </Pressable>
         );
       })}
+      {listed.length < docs.length ? (
+        <View className="items-center">
+          <LinkButton label={`Show all ${docs.length}`} onPress={() => setShowAll(true)} />
+        </View>
+      ) : null}
     </View>
   );
 }
