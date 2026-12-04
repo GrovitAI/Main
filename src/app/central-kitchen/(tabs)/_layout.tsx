@@ -19,7 +19,7 @@ import { TabScene } from '@/components/ui/TabScene';
 
 type KitchenTab = { name: string; label: string; icon: LucideIcon };
 
-/** Direct sections on the rail; party lists, attendance and invoices share More on a phone. */
+/** Direct sections on the rail; on a phone, Vendors, Analytics and Attendance share More. */
 export const KITCHEN_TABS: readonly KitchenTab[] = [
   { name: 'home', label: 'Home', icon: Home },
   { name: 'analytics', label: 'Analytics', icon: BarChart3 },
@@ -31,10 +31,11 @@ export const KITCHEN_TABS: readonly KitchenTab[] = [
   { name: 'vendors', label: 'Vendors', icon: Truck },
   { name: 'history', label: 'History', icon: History },
 ];
-/** A phone's bar (task 228): Home and Analytics, the + that records, Stock, and More. History opens from Home's header. */
-const phoneTabs = KITCHEN_TABS.filter(tab => ['home', 'analytics', 'items'].includes(tab.name)).map(tab => tab.name === 'items' ? { ...tab, label: 'Stock' } : tab);
-const moreTabs = ['branches', 'vendors', 'invoices', 'attendance'].flatMap(name => KITCHEN_TABS.filter(tab => tab.name === name));
-const MORE_CAPTIONS: Record<string, string> = { branches: 'Who owes the kitchen', vendors: 'Who the kitchen owes', invoices: 'Branch invoices and payments', attendance: 'Daily register and month' };
+/** A phone's bar (task 228; task 345): Home and Branches, the + that records, Stock, and More. History opens from Home's header. */
+const phoneTabs = KITCHEN_TABS.filter(tab => ['home', 'branches', 'items'].includes(tab.name)).map(tab => tab.name === 'items' ? { ...tab, label: 'Stock' } : tab);
+// Invoices are a tab of the Branches page (task 345).
+const moreTabs = ['vendors', 'analytics', 'attendance'].flatMap(name => KITCHEN_TABS.filter(tab => tab.name === name));
+const MORE_CAPTIONS: Record<string, string> = { vendors: 'Who the kitchen owes', analytics: 'Sales, spending and profit', attendance: 'Daily register and month' };
 
 /** Sections a login has no use for are left off the navigation; the database refuses their data anyway. */
 function useTabAllowed(): (name: string) => boolean {
@@ -44,6 +45,7 @@ function useTabAllowed(): (name: string) => boolean {
     if (name === 'invoices') return can('invoices.create') || can('invoices.receive') || can('invoices.cancel');
     if (name === 'attendance') return can('attendance.mark') || can('setup.roster');
     // Task 326: a login that only records usage and stock has no use for the branch and vendor pages.
+    if (name === 'branches' && (can('invoices.create') || can('invoices.receive') || can('invoices.cancel'))) return true;
     if (name === 'branches' || name === 'vendors') {
       return can('entries.send') || can('entries.receive') || can('entries.buy') || can('entries.pay') || can('entries.spend')
         || can('setup.parties') || can('reports.view') || can('money.view');
@@ -182,7 +184,7 @@ function BottomBar({ state, navigation }: BarProps) {
   const go = (href: string): void => { setSheet(null); requestAnimationFrame(() => setTimeout(() => router.push(href as never), 0)); };
   const tab = (t: KitchenTab) => {
     // History is reached from Home, and Finished goods shares Stock.
-    const focused = activeName === t.name || (t.name === 'items' && activeName === 'finished-goods') || (t.name === 'home' && activeName === 'history');
+    const focused = activeName === t.name || (t.name === 'items' && activeName === 'finished-goods') || (t.name === 'home' && activeName === 'history') || (t.name === 'branches' && activeName === 'invoices');
     return <TabButton key={t.name} tab={t} focused={focused} rail={false} onPress={() => openTab(t.name)} />;
   };
   const lockedThrough = access.access.lockedThrough;

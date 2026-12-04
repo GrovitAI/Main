@@ -1,5 +1,3 @@
-import { PartyList } from '@/components/kitchen/PartyList';
+import { BranchHub } from '@/components/kitchen/BranchHub';
 
-export default function BranchesScreen() {
-  return <PartyList kind="branch" />;
-}
+export default BranchHub;

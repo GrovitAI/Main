@@ -84,7 +84,8 @@ function DeliveryRow({ delivery, first, last, on, full, busy, open, onToggle, on
   </View>;
 }
 
-export function InvoiceWorkspace() {
+/** Task 345: on the Branches page the list sits under that page's own header, passed as `listHeader`. */
+export function InvoiceWorkspace({ listHeader }: { listHeader?: React.ReactNode } = {}) {
   const params = useLocalSearchParams<RouteParams>();
   const today = kitchenToday(); const { width } = useWindowDimensions(); const desktop = width >= 700;
   const [filter, setFilter] = useState<InvoiceFilter>(() => ({ ...routeFilter(params, today), page: 0, candidates: false, statuses: INVOICE_STATUSES }));
@@ -265,9 +266,10 @@ export function InvoiceWorkspace() {
   </View> : null;
   // In the preview the paper continues straight into its line rows, so no gap below the header.
   const header = <View className={'gap-3 ' + (preview ? '' : 'pb-3')}>
+    {listHeader && !preview && !detailId && !filter.candidates ? <>{listHeader}{access.can('invoices.create') ? <View className="flex-row justify-end"><Action label={desktop ? 'New invoice' : '+ New'} accessibilityLabel="New invoice" primary onPress={() => resetFilter({ candidates: true })} disabled={loading || busy} /></View> : null}</> :
     <KHeader title={preview ? 'Invoice preview' : detailId && invoice ? invoiceNumber(invoice.invoice_no) : filter.candidates ? 'New invoice' : 'Invoices'} large={false}
       onBack={busy ? undefined : preview ? () => { setPreview(null); setError(null); } : detailId ? backToList : filter.candidates ? () => resetFilter({ candidates: false }) : undefined}
-      right={!detailId && !filter.candidates && access.can('invoices.create') ? <Action label={desktop ? 'New invoice' : '+ New'} accessibilityLabel="New invoice" primary onPress={() => resetFilter({ candidates: true })} disabled={loading || busy} /> : null} />
+      right={!detailId && !filter.candidates && access.can('invoices.create') ? <Action label={desktop ? 'New invoice' : '+ New'} accessibilityLabel="New invoice" primary onPress={() => resetFilter({ candidates: true })} disabled={loading || busy} /> : null} />}
     {preview ? null : !detailId ? <>
       {/* Task 224: the status filter is a dropdown with ticks beside the dates, not a row of pills. */}
       <View className={'gap-2 ' + (desktop ? 'flex-row items-end' : '')}>
