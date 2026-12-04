@@ -3,6 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from '@/components/ui/Typography';
 import { KeyboardAvoider } from '@/components/ui/KeyboardAvoider';
+import { colors, semantic } from '@/lib/pos/brand';
 import { formatMoney, localDateKey, parseAmount } from '@/lib/pos/kitchen-utils';
 import { kitchenToday } from '@/lib/pos/kitchen-analytics-utils';
 import { fetchDrawings, recordDrawing, type DrawingKind, type DrawingOwner } from '@/lib/pos/kitchen-drawings-service';
@@ -11,7 +12,7 @@ import { useKitchenAccess, useKitchenStore } from '@/lib/pos/use-kitchen-store';
 import { useLeaveGuard, useTypedChanges } from '@/lib/pos/use-leave-guard';
 import { useResponsive } from '@/lib/pos/useResponsive';
 import { buzz } from '@/lib/pos/kitchen-haptics';
-import { Avatar, Card, Empty, Field, KHeader, KScreen, Notice, PrimaryButton, Segmented, SelectRow, SettingsGroup, SkeletonRows, TextField, ValueRow, useSavedThen } from '@/components/kitchen/ui';
+import { Avatar, Card, Empty, Field, KHeader, KScreen, Notice, PrimaryButton, Segmented, SelectRow, SettingsGroup, SkeletonRows, TextField, Toggle, ValueRow, useSavedThen } from '@/components/kitchen/ui';
 import { isValidDateKey } from '@/components/kitchen/forms';
 import { AmountPad, AmountRow, NoteRow, WhenRow, WhoRow } from '@/components/kitchen/EntryRows';
 import { NameSearch } from '@/components/kitchen/SpendFields';
@@ -49,6 +50,8 @@ export default function DrawingEntryScreen() {
   const [note, setNote] = useState('');
   const [lockReason, setLockReason] = useState('');
   const [padOpen, setPadOpen] = useState(false);
+  // Task 348: taking more than Cash or Bank shows is switched on each time, never remembered.
+  const [overdraw, setOverdraw] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const done = useSavedThen();
@@ -69,11 +72,13 @@ export default function DrawingEntryScreen() {
   // Spending and putting back come only from your own drawings; adding money or a brought-forward amount can be for any owner.
   const ownOnly = kind === 'spend' || kind === 'back';
   const available = kind === 'in' ? (cash ? cash[account] : 0) : owner?.left_paise ?? 0;
+  const over = kind === 'in' && !!owner && amount > available;
+  useEffect(() => { if (!over) setOverdraw(false); }, [over]);
   const why = !owner ? 'Choose the owner'
     : ownOnly && owner.id !== me ? 'Only from your own drawings'
     : kind === 'spend' && !reason ? 'Choose what for'
     : amount <= 0 ? 'Enter the amount'
-    : !brought && amount > available ? (kind === 'in' ? `More than ${account === 'cash' ? 'cash in hand' : 'in the bank'}` : 'More than is left')
+    : !brought && amount > available && !(over && overdraw) ? (kind === 'in' ? `More than ${account === 'cash' ? 'cash in hand' : 'in the bank'}` : 'More than is left')
     : !isValidDateKey(date) ? 'Check the date' : undefined;
 
   const typed = useTypedChanges(JSON.stringify({ amountText: amountText.trim(), note: note.trim(), reason: reason ?? query.trim() }), null);
@@ -83,7 +88,7 @@ export default function DrawingEntryScreen() {
     if (why || !owner || saving) return;
     setSaving(true);
     setError(null);
-    const res = await recordDrawing({ owner_id: owner.id, kind, amount_paise: amount, draw_date: date, account, category: kind === 'spend' ? reason : null, note, request_key: key.current });
+    const res = await recordDrawing({ owner_id: owner.id, kind, amount_paise: amount, draw_date: date, account, category: kind === 'spend' ? reason : null, note, request_key: key.current, overdraw: over && overdraw });
     setSaving(false);
     if (res.error) { setError(res.error); buzz('error'); return; }
     done.mark();
@@ -96,9 +101,11 @@ export default function DrawingEntryScreen() {
   }
 
   const saveButton = <PrimaryButton label={amount > 0 ? `Save · ${rupees(amount)}` : 'Save'} onPress={() => void save()} disabled={!!why} loading={saving} done={done.saved} reason={why} />;
+  const place = account === 'cash' ? 'in cash' : 'in the bank';
   const afterLine = owner && amount > 0 && !brought ? (
-    <Text className="mt-1.5 text-xs font-semibold text-text-secondary">
-      {kind === 'in' ? `${rupees(Math.max(0, available - amount))} left ${account === 'cash' ? 'in cash' : 'in the bank'} after this` : `${rupees(Math.max(0, available - amount))} left in drawings after this`}
+    <Text className="mt-1.5 text-xs font-semibold" style={{ color: over ? semantic.warning : colors.textSecondary }}>
+      {over ? `${rupees(amount - available)} more than there is ${place}`
+        : kind === 'in' ? `${rupees(available - amount)} left ${place} after this` : `${rupees(Math.max(0, available - amount))} left in drawings after this`}
     </Text>
   ) : null;
   const sub = owner ? `${rupees(owner.left_paise)} left` : undefined;
@@ -131,7 +138,8 @@ export default function DrawingEntryScreen() {
         ) : null}
         {owner ? <WhoRow name={owner.name} sub={sub} onChange={() => setOwnerId(null)} /> : null}
         {phone ? <AmountRow amount={amount / 100} open={padOpen} onPress={() => setPadOpen((o) => !o)} /> : null}
-        {kind === 'spend' || brought ? null : <SelectRow label={kind === 'in' ? 'From' : 'To'} value={account} options={accounts} onChange={setAccount} />}
+        {kind === 'spend' || brought ? null : <SelectRow label={kind === 'in' ? 'From' : 'To'} value={account} options={accounts} onChange={(a) => { setAccount(a); setOverdraw(false); }} />}
+        {over ? <Toggle label="Overdraw" on={overdraw} onChange={setOverdraw} /> : null}
         <WhenRow date={date} onChange={setDate} lockReason={lockReason} onLockReason={setLockReason} guard={false} label={brought ? 'As of' : 'When'} />
         <NoteRow value={note} onChange={setNote} placeholder="Anything to remember" />
       </SettingsGroup>
