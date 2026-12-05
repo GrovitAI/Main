@@ -6,7 +6,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { backToKitchen } from '@/lib/pos/kitchen-nav';
 import { useLeaveGuard, useTypedChanges } from '@/lib/pos/use-leave-guard';
 import { editKitchenEntry, postKitchenEntry, saveKitchenSplit } from '@/lib/pos/kitchen-service';
-import { kitchenKeeps, shareTotal, sharesOf, splitLabel, typedShares } from '@/lib/pos/kitchen-split-utils';
+import { NO_SPLIT, choiceFrom, choiceShares, kitchenKeeps, shareTotal, sharesOf, splitLabel, type SplitChoice } from '@/lib/pos/kitchen-split-utils';
 import { SplitSheet } from '@/components/kitchen/SplitSheet';
 import { saveKitchenPurchaseCategory } from '@/lib/pos/kitchen-analytics-service';
 import { fetchKitchenRoster } from '@/lib/pos/kitchen-attendance-service';
@@ -71,8 +71,8 @@ export default function SpentScreen() {
   // Task 315: Pay later puts the expense on this vendor's tab.
   const [later, setLater] = useState(false);
   const [payeeId, setPayeeId] = useState<string | null>(null);
-  // Task 352: what each branch owes towards this expense, as typed. Empty until typed.
-  const [shareText, setShareText] = useState<Record<string, string>>({});
+  // Task 352: who shares this expense. Task 354: equal parts unless an amount is typed.
+  const [split, setSplit] = useState<SplitChoice>(NO_SPLIT);
   const [wasSplit, setWasSplit] = useState(false);
   const [roster, setRoster] = useState<KitchenStaffMember[] | null>(null);
   const [picker, setPicker] = useState<Picker>(null);
@@ -109,7 +109,7 @@ export default function SpentScreen() {
       setLater(!editing.paid);
       setPayeeId(editing.paid ? null : editing.party_id);
       const held = sharesOf(data.entries, editing.id);
-      setShareText(Object.fromEntries(held.map((s) => [s.party_id ?? '', String(s.amount)])));
+      setSplit(choiceFrom(editing.amount, held.map((s) => ({ party_id: s.party_id ?? '', amount: s.amount }))));
       setWasSplit(held.length > 0);
     }
     setPrefilled(editing.id);
@@ -138,9 +138,9 @@ export default function SpentScreen() {
   const routeBranch = routeParty ? data.partiesById.get(routeParty) ?? null : null;
   const person = rosterId ? roster?.find((r) => r.id === rosterId) ?? null : null;
   const payee = payeeId ? data.partiesById.get(payeeId) ?? null : null;
-  const shares = useMemo(() => typedShares(shareText), [shareText]);
+  const shares = useMemo(() => choiceShares(amount, split), [amount, split]);
   // Branches that can take a share: those still in use, and any already holding one.
-  const sharers = useMemo(() => data.parties.filter((p) => p.kind === 'branch' && (p.is_active || p.id in shareText)), [data.parties, shareText]);
+  const sharers = useMemo(() => data.parties.filter((p) => p.kind === 'branch' && (p.is_active || split.ticked.includes(p.id))), [data.parties, split.ticked]);
   // A share is money a branch owes, so it needs the permission that records that.
   const maySplit = access.can('entries.receive') && sharers.length > 0;
 
@@ -250,7 +250,7 @@ export default function SpentScreen() {
       <SelectRow label="Paid by" value={later ? 'later' : mode} options={EXPENSE_PAID_BY}
         onChange={(v) => { if (v === 'later') { setLater(true); if (!payeeId) setPicker('payee'); } else { setLater(false); setMode(v); } }} />
       {later ? <ValueRow label="Pay to" value={payee?.name} required onPress={() => setPicker('payee')} /> : null}
-      {maySplit ? <ValueRow label="Split with branches" value={splitLabel(shares)} placeholder="Add" action={shares.length ? 'chevron' : 'plus'} onPress={() => { setPadOpen(false); setPicker('split'); }} /> : null}
+      {maySplit ? <ValueRow label="Split with branches" value={splitLabel(shares) ?? (split.ticked.length ? `${split.ticked.length} ${split.ticked.length === 1 ? 'branch' : 'branches'} · equal` : null)} placeholder="Add" action={split.ticked.length ? 'chevron' : 'plus'} onPress={() => { setPadOpen(false); setPicker('split'); }} /> : null}
       <WhenRow date={date} onChange={setDate} lockReason={lockReason} onLockReason={setLockReason} />
     </SettingsGroup>
   ) : (
@@ -289,8 +289,8 @@ export default function SpentScreen() {
         </View>
         {roster !== null && roster.length === 0 ? <Notice text="Add the staff under Attendance first." /> : null}
       </Sheet>
-      <SplitSheet visible={picker === 'split'} onClose={() => setPicker(null)} branches={sharers} bill={amount} value={shareText}
-        onDone={(next) => { setShareText(next); setPicker(null); }} />
+      <SplitSheet visible={picker === 'split'} onClose={() => setPicker(null)} branches={sharers} bill={amount} value={split}
+        onDone={(next) => { setSplit(next); setPicker(null); }} />
       {/* Task 315: who a Pay later expense is owed to: any vendor, the landlord or the electricity board included. */}
       <Sheet visible={picker === 'payee'} onClose={() => setPicker(null)} title="Pay to">
         <PartyPicker kind="vendor" parties={data.parties} balances={data.balances} value={payeeId} onChange={(id) => { setPayeeId(id); setPicker(null); }} />
