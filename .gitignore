@@ -64,3 +64,6 @@ coverage/
 /.impeccable/questions/
 /.impeccable/build/
 /.impeccable/review/
+
+# Firebase server key for Android notifications: uploaded to Expo, never committed
+*firebase-adminsdk*.json

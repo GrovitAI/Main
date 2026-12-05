@@ -16,6 +16,7 @@ import { useWebHover } from '@/lib/pos/web-hover';
 import { installNativePressableStyles } from '@/lib/pos/native-pressable-styles';
 import { installWebAlert } from '@/lib/pos/dialogs';
 import { DialogHost } from '@/components/ui/DialogHost';
+import { usePushNotifications } from '@/lib/pos/use-push-notifications';
 
 // Before the first render: phones get Pressable function styles back (task 249).
 installNativePressableStyles();
@@ -53,6 +54,8 @@ export default function RootLayout() {
   const isPhone = width < BREAKPOINTS.tablet;
 
   useSupabaseAutoRefresh();
+  // Phone alerts: record this phone once signed in, and open what a tapped alert is about (task 349).
+  usePushNotifications(!isRestoring && !restoreError);
   // A hover highlight on everything clickable in a browser (task 225).
   useWebHover();
 
