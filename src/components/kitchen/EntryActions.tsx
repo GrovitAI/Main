@@ -12,6 +12,8 @@ import { historyAuditText, historyDateLabel, historyTimeLabel } from '@/lib/pos/
 import type { KitchenEntry, KitchenItem, KitchenParty } from '@/lib/pos/kitchen-types';
 import { GhostButton, Notice, ReceiptLine, Sheet, TextField } from './ui';
 
+import { isShare, kitchenKeeps, sharesOf } from '@/lib/pos/kitchen-split-utils';
+
 type Props = {
   entry: KitchenEntry | null;
   onClose: () => void;
@@ -44,14 +46,18 @@ export function EntryActions({ entry, onClose, itemsById, partiesById, previousE
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const access = useKitchenAccess();
+  const entries = useKitchenStore((state) => state.entries);
   if (!entry) return null;
+  // Task 352: the shares of this expense, or the expense this share belongs to.
+  const share = isShare(entry);
+  const shares = entry.type === 'spent' ? sharesOf(entries, entry.id) : [];
   const locked = access.isLocked(entry.entry_date);
   // Who may change it: the owner always (a locked day needs a reason); others by permission, never on a locked day.
   const mayChange = access.isOwner || (access.canFix(entry) && !locked);
   const ownerLocked = locked && access.isOwner;
   const blockedText = locked ? `${formatDayLabel(entry.entry_date)} is locked. Ask the owner to correct this entry.` : 'Your login cannot change this entry. Ask the owner or a kitchen manager.';
   const names = entryNames(entry, partiesById, itemsById);
-  const href = editHref(entry);
+  const href = share && entry.share_of ? { pathname: '/central-kitchen/spent', params: { edit: entry.share_of, kind: 'expense' } } : editHref(entry);
 
   const edit = () => {
     if (!href) return;
@@ -62,7 +68,9 @@ export function EntryActions({ entry, onClose, itemsById, partiesById, previousE
   const doVoid = () => {
     confirmAction(
       'Delete this entry?',
-      `${entryHeadline(entry, names)} of ${formatDayLabel(entry.entry_date)} stays in History, marked deleted, and any stock it moved goes back.`,
+      shares.length > 0
+        ? `${entryHeadline(entry, names)} of ${formatDayLabel(entry.entry_date)} and the branches’ shares of it are marked deleted. What they owe goes down.`
+        : `${entryHeadline(entry, names)} of ${formatDayLabel(entry.entry_date)} stays in History, marked deleted, and any stock it moved goes back.`,
       'Delete',
       () => {
         void (async () => {
@@ -121,6 +129,12 @@ export function EntryActions({ entry, onClose, itemsById, partiesById, previousE
           <Meta label="Entered" value={`${entry.created_by}, ${historyTimeLabel(entry.created_at).replace(' IST', '')}`} />
           {entry.note ? <Meta label="Note" value={entry.note} /> : null}
         </View>
+        {shares.length > 0 && access.showAmounts ? (
+          <View className="border-t border-border-soft" style={{ paddingTop: 4 }}>
+            {shares.map((s) => <Meta key={s.id} label={partiesById.get(s.party_id ?? '')?.name ?? 'Removed branch'} value={formatMoney(s.amount)} />)}
+            <Meta label="Kitchen keeps" value={formatMoney(kitchenKeeps(entry.amount, shares))} />
+          </View>
+        ) : null}
         {previousEntry ? <View className="gap-1 border-t border-border-soft pt-3">
           <Text className="text-sm font-bold text-text-primary">Before this edit</Text>
           <Text className="text-sm text-text-primary">{entryHeadline(previousEntry, entryNames(previousEntry, partiesById, itemsById))}{access.showAmounts ? ` · ${entryAmountText(previousEntry)}` : ''}</Text>
@@ -133,8 +147,8 @@ export function EntryActions({ entry, onClose, itemsById, partiesById, previousE
           <View style={{ gap: 10 }}>
             {ownerLocked ? <Notice tone="neutral" text={`${formatDayLabel(entry.entry_date)} is locked. You can still change it; give a reason.`} /> : null}
             <View className="flex-row" style={{ gap: 10 }}>
-              {href ? <View className="flex-1"><GhostButton label="Edit" icon={Pencil} tone="primary" onPress={edit} /></View> : null}
-              <View className="flex-1"><GhostButton label="Delete…" tone="out" onPress={() => setVoiding((v) => !v)} /></View>
+              {href ? <View className="flex-1"><GhostButton label={share ? 'Change the expense' : 'Edit'} icon={Pencil} tone="primary" onPress={edit} /></View> : null}
+              {share ? null : <View className="flex-1"><GhostButton label="Delete…" tone="out" onPress={() => setVoiding((v) => !v)} /></View>}
             </View>
             {voiding ? (
               // The reason belongs to the void alone, so it opens with it.

@@ -55,7 +55,7 @@ export default function HistoryScreen() {
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
-  const mayPick = (entry: KitchenEntry): boolean => entry.voided_at === null && (access.isOwner || (access.canFix(entry) && !access.isLocked(entry.entry_date)));
+  const mayPick = (entry: KitchenEntry): boolean => entry.voided_at === null && !entry.share_of && (access.isOwner || (access.canFix(entry) && !access.isLocked(entry.entry_date)));
   const stopPicking = () => { setPicking(false); setPicked(new Set()); setConfirming(false); };
   const [olderAsked, setOlderAsked] = useState(false);
   const recentFrom = recentEntriesFrom();

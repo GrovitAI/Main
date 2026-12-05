@@ -5,7 +5,9 @@ import { Text } from '@/components/ui/Typography';
 import { useLocalSearchParams } from 'expo-router';
 import { backToKitchen } from '@/lib/pos/kitchen-nav';
 import { useLeaveGuard, useTypedChanges } from '@/lib/pos/use-leave-guard';
-import { editKitchenEntry, postKitchenEntry } from '@/lib/pos/kitchen-service';
+import { editKitchenEntry, postKitchenEntry, saveKitchenSplit } from '@/lib/pos/kitchen-service';
+import { kitchenKeeps, shareTotal, sharesOf, splitLabel, typedShares } from '@/lib/pos/kitchen-split-utils';
+import { SplitSheet } from '@/components/kitchen/SplitSheet';
 import { saveKitchenPurchaseCategory } from '@/lib/pos/kitchen-analytics-service';
 import { fetchKitchenRoster } from '@/lib/pos/kitchen-attendance-service';
 import { useKitchenAccess, useKitchenData, useKitchenStore } from '@/lib/pos/use-kitchen-store';
@@ -28,7 +30,7 @@ import { AmountPad, AmountRow, NoteRow, WhenRow, WhoRow } from '@/components/kit
 type Kind = 'vendor' | 'expense';
 /** Task 315: an expense is paid from the kitchen's cash, UPI or bank, or put on a vendor's tab. */
 type PaidBy = 'later' | KitchenMode;
-type Picker = 'category' | 'route' | 'who' | 'qty' | 'payee' | null;
+type Picker = 'category' | 'route' | 'who' | 'qty' | 'payee' | 'split' | null;
 const EDITABLE: readonly KitchenEntryType[] = ['paid', 'spent'];
 const PAID_BY: readonly { value: KitchenMode; label: string }[] = [
   { value: 'cash', label: 'Kitchen · Cash' },
@@ -69,6 +71,9 @@ export default function SpentScreen() {
   // Task 315: Pay later puts the expense on this vendor's tab.
   const [later, setLater] = useState(false);
   const [payeeId, setPayeeId] = useState<string | null>(null);
+  // Task 352: what each branch owes towards this expense, as typed. Empty until typed.
+  const [shareText, setShareText] = useState<Record<string, string>>({});
+  const [wasSplit, setWasSplit] = useState(false);
   const [roster, setRoster] = useState<KitchenStaffMember[] | null>(null);
   const [picker, setPicker] = useState<Picker>(null);
   // Task 283: the number pad comes up only when the amount row is tapped.
@@ -103,9 +108,12 @@ export default function SpentScreen() {
       setRosterId(editing.roster_id ?? null);
       setLater(!editing.paid);
       setPayeeId(editing.paid ? null : editing.party_id);
+      const held = sharesOf(data.entries, editing.id);
+      setShareText(Object.fromEntries(held.map((s) => [s.party_id ?? '', String(s.amount)])));
+      setWasSplit(held.length > 0);
     }
     setPrefilled(editing.id);
-  }, [editing, prefilled, data.purchaseCategories]);
+  }, [editing, prefilled, data.purchaseCategories, data.entries]);
 
   const place = placeOf(data.purchaseCategories, categoryId);
   const asks = place?.asks ?? null;
@@ -130,12 +138,18 @@ export default function SpentScreen() {
   const routeBranch = routeParty ? data.partiesById.get(routeParty) ?? null : null;
   const person = rosterId ? roster?.find((r) => r.id === rosterId) ?? null : null;
   const payee = payeeId ? data.partiesById.get(payeeId) ?? null : null;
+  const shares = useMemo(() => typedShares(shareText), [shareText]);
+  // Branches that can take a share: those still in use, and any already holding one.
+  const sharers = useMemo(() => data.parties.filter((p) => p.kind === 'branch' && (p.is_active || p.id in shareText)), [data.parties, shareText]);
+  // A share is money a branch owes, so it needs the permission that records that.
+  const maySplit = access.can('entries.receive') && sharers.length > 0;
 
   const expenseReason = !picked ? 'Type the particular'
     : !place ? 'Choose the category'
     : asks === 'route' && (!routeDir || !routeParty) ? 'Choose the route'
     : asks === 'person' && !rosterId ? 'Choose who'
     : later && !payeeId ? 'Choose who to pay'
+    : amount > 0 && kitchenKeeps(amount, shares) < 0 ? 'Shares are more than the bill'
     : undefined;
   const vendorReason = !partyId ? 'Choose a vendor' : undefined;
   const reason = (isVendor ? vendorReason : expenseReason) ?? (amount <= 0 ? 'Enter the amount' : !isValidDateKey(date) || !dateOk ? 'Check the date' : undefined);
@@ -175,7 +189,7 @@ export default function SpentScreen() {
   };
 
   // Task 221: Back asks first once something is typed; never after the save.
-  const typed = useTypedChanges(JSON.stringify({ amountText: amountText.trim(), note: note.trim(), picked: picked?.name ?? query.trim() }), prefilled);
+  const typed = useTypedChanges(JSON.stringify({ amountText: amountText.trim(), note: note.trim(), picked: picked?.name ?? query.trim(), shares }), prefilled);
   useLeaveGuard(typed && !done.saved, 'What you entered');
   const save = async () => {
     if (!canSave) return;
@@ -194,7 +208,9 @@ export default function SpentScreen() {
             roster_id: asks === 'person' ? rosterId : null,
           },
         };
-    const res = editing ? await editKitchenEntry(editing.id, input, lockReason) : await postKitchenEntry(input, lockReason);
+    // An expense that is or was split is saved with its shares; the rest as before.
+    const res = input.type === 'spent' && (shares.length > 0 || wasSplit) ? await saveKitchenSplit({ ...input, shares }, editing?.id ?? null, lockReason)
+      : editing ? await editKitchenEntry(editing.id, input, lockReason) : await postKitchenEntry(input, lockReason);
     setSaving(false);
     if (res.error) {
       setError(res.error);
@@ -210,7 +226,8 @@ export default function SpentScreen() {
       useKitchenStore.getState().setNotice(`Paid ${party?.name ?? 'the vendor'} ${formatMoney(amount)} · ${after > 0 ? `still owe ${formatMoney(after)}` : 'settled up'}`);
     } else {
       const payee = later && payeeId ? data.partiesById.get(payeeId)?.name : null;
-      useKitchenStore.getState().setNotice(`${picked?.name ?? 'Expense'} · ${formatMoney(amount)}${payee ? ` · on ${payee}’s tab` : ''}`);
+      const split = shares.length > 0 ? ` · branches owe ${formatMoney(shareTotal(shares))}` : '';
+      useKitchenStore.getState().setNotice(`${picked?.name ?? 'Expense'} · ${formatMoney(amount)}${payee ? ` · on ${payee}’s tab` : ''}${split}`);
     }
     done.finish(backToKitchen);
   };
@@ -233,6 +250,7 @@ export default function SpentScreen() {
       <SelectRow label="Paid by" value={later ? 'later' : mode} options={EXPENSE_PAID_BY}
         onChange={(v) => { if (v === 'later') { setLater(true); if (!payeeId) setPicker('payee'); } else { setLater(false); setMode(v); } }} />
       {later ? <ValueRow label="Pay to" value={payee?.name} required onPress={() => setPicker('payee')} /> : null}
+      {maySplit ? <ValueRow label="Split with branches" value={splitLabel(shares)} placeholder="Add" action={shares.length ? 'chevron' : 'plus'} onPress={() => { setPadOpen(false); setPicker('split'); }} /> : null}
       <WhenRow date={date} onChange={setDate} lockReason={lockReason} onLockReason={setLockReason} />
     </SettingsGroup>
   ) : (
@@ -271,6 +289,8 @@ export default function SpentScreen() {
         </View>
         {roster !== null && roster.length === 0 ? <Notice text="Add the staff under Attendance first." /> : null}
       </Sheet>
+      <SplitSheet visible={picker === 'split'} onClose={() => setPicker(null)} branches={sharers} bill={amount} value={shareText}
+        onDone={(next) => { setShareText(next); setPicker(null); }} />
       {/* Task 315: who a Pay later expense is owed to: any vendor, the landlord or the electricity board included. */}
       <Sheet visible={picker === 'payee'} onClose={() => setPicker(null)} title="Pay to">
         <PartyPicker kind="vendor" parties={data.parties} balances={data.balances} value={payeeId} onChange={(id) => { setPayeeId(id); setPicker(null); }} />
