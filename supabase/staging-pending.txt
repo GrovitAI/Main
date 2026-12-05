@@ -38,3 +38,5 @@
 20261206100000_kitchen_supply_send.sql
 # Task 351 (delivery check; run after the file above), applied to staging 2026-12-05.
 20261207100000_kitchen_delivery_check.sql
+# Task 352 (expense split with branches), applied to staging 2026-12-05.
+20261208100000_kitchen_expense_split.sql

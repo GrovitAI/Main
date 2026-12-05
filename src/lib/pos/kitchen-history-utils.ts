@@ -85,7 +85,9 @@ export function filterKitchenHistory(
     if (filters.status && !STATUS_FILTER_MATCHES[filters.status].includes(historyStatus(entry))) return false;
     if (filters.enteredBy !== null && entry.created_by !== filters.enteredBy) return false;
     if (filters.kind === 'stock' && entry.type !== 'made' && entry.type !== 'count' && entry.type !== 'issued') return false;
-    if (filters.kind === 'spent' && entry.type !== 'spent' && entry.type !== 'paid') return false;
+    // Task 352: a share sits with the expenses, not with Pending from earlier.
+    if (filters.kind === 'spent' && entry.type !== 'spent' && entry.type !== 'paid' && !entry.share_of) return false;
+    if (filters.kind === 'carried' && entry.share_of) return false;
     if (filters.kind === 'unpaid' && !((entry.type === 'bought' || entry.type === 'spent') && !entry.paid)) return false;
     if (filters.kind && filters.kind !== 'stock' && filters.kind !== 'spent' && filters.kind !== 'unpaid' && entry.type !== filters.kind) return false;
     if (filters.range) {

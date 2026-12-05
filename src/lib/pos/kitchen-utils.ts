@@ -448,7 +448,8 @@ export function entryHeadline(e: KitchenEntry, names: KitchenNames): string {
     case 'made': return `Made ${item}`;
     case 'count': return `Counted ${item}`;
     case 'issued': return 'Given to the kitchen';
-    case 'carried': return `Pending from earlier · ${party}`;
+    // Task 352: a share leads with the branch, so a long expense name never cuts it off.
+    case 'carried': return e.share_of ? `${party} · ${(e.note ?? 'Share of an expense').replace(/^Share/, 'share')}` : `Pending from earlier · ${party}`;
   }
 }
 
@@ -481,7 +482,7 @@ export function entrySubline(e: KitchenEntry, itemsById: ReadonlyMap<string, Kit
     if (e.type === 'count' && e.qty !== null) parts.push(`${e.from_qty !== null ? `was ${formatQty(e.from_qty, unit)}, ` : ''}now ${formatQty(e.qty, unit)}`);
   }
   // The particular is the headline already, so it is not repeated as a note.
-  if (e.note && !(e.type === 'spent' && e.particular_id)) parts.push(e.note);
+  if (e.note && !(e.type === 'spent' && e.particular_id) && !e.share_of) parts.push(e.note);
   if (e.voided_at) parts.push('deleted');
   return parts.filter((p) => p.length > 0).join(' · ');
 }
@@ -686,6 +687,10 @@ export function matchesSearch(query: string, ...fields: (string | null | undefin
 /** Words for a permission or day-lock refusal from the database, or null for any other error. */
 export function describeAccessError(message: string | null | undefined): string | null {
   const m = message ?? '';
+  // Task 352: shares belong to their expense.
+  if (m.includes('KITCHEN_SHARE_ENTRY')) return 'This is a share of an expense. Change or delete the expense instead.';
+  if (m.includes('KITCHEN_HAS_SHARES')) return 'This expense is split with branches. Update the app to change it.';
+  if (m.includes('KITCHEN_SHARES_INVALID')) return 'Check the shares: one for each branch, not more than the bill.';
   if (m.includes('KITCHEN_DAY_LOCKED')) return 'That day is locked. Ask the owner to make the change.';
   if (m.includes('KITCHEN_BACKDATE_NOT_ALLOWED')) return 'This login records today’s entries only.';
   if (m.includes('KITCHEN_FUTURE_DATE')) return 'Entries cannot be dated in the future.';

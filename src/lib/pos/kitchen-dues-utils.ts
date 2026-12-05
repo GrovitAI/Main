@@ -144,6 +144,7 @@ export function monthCloseCsv(close: KitchenMonthClose): string {
     csvLine(['Purchases', t.purchases]),
     csvLine(['  of which pending from earlier', t.carriedPurchases]),
     csvLine(['Expenses', t.expenses]),
+    csvLine(['  shared with branches, not in Expenses', t.shared]),
     csvLine(['  of which to pay later', t.expensesLater]),
     csvLine(['Received from branches', t.received]),
     csvLine(['Paid to vendors', t.paidVendors]),
