@@ -1,59 +1,77 @@
 import React from 'react';
 import { View } from 'react-native';
 import { Text } from '@/components/ui/Typography';
-import { semantic } from '@/lib/pos/brand';
-import { formatQty } from '@/lib/pos/kitchen-utils';
+import { colors, semantic } from '@/lib/pos/brand';
 import { SUPPLY_STATUS_LABELS, supplyTime, type SupplyRequest, type SupplyStatus } from '@/lib/pos/supply-utils';
+import { DELIVERY_LABELS, type DeliveryStatus } from '@/lib/pos/delivery-utils';
 import { Row, Sheet } from '@/components/kitchen/ui';
+import { QtyTable, type QtyColumn } from './QtyTable';
 
-const TONES: Record<SupplyStatus, { color: string; background: string }> = {
-  waiting: { color: semantic.warning, background: semantic.warningSoft },
-  sent: { color: semantic.success, background: semantic.successSoft },
-  declined: { color: semantic.danger, background: semantic.dangerSoft },
-  cancelled: { color: semantic.neutral, background: semantic.neutralSoft },
-};
+export type Pill = { label: string; color: string; background: string };
 
-function StatusPill({ status }: { status: SupplyStatus }) {
+const tone = (label: string, color: string, background: string): Pill => ({ label, color, background });
+
+export const requestPill = (status: SupplyStatus): Pill => ({
+  waiting: tone(SUPPLY_STATUS_LABELS.waiting, semantic.warning, semantic.warningSoft),
+  sent: tone(SUPPLY_STATUS_LABELS.sent, semantic.success, semantic.successSoft),
+  declined: tone(SUPPLY_STATUS_LABELS.declined, semantic.danger, semantic.dangerSoft),
+  cancelled: tone(SUPPLY_STATUS_LABELS.cancelled, semantic.neutral, semantic.neutralSoft),
+}[status]);
+
+export const deliveryPill = (status: DeliveryStatus): Pill => ({
+  unchecked: tone(DELIVERY_LABELS.unchecked, colors.primary, colors.accentSoft),
+  matched: tone(DELIVERY_LABELS.matched, semantic.success, semantic.successSoft),
+  waiting: tone(DELIVERY_LABELS.waiting, semantic.warning, semantic.warningSoft),
+  accepted: tone(DELIVERY_LABELS.accepted, semantic.success, semantic.successSoft),
+  rejected: tone(DELIVERY_LABELS.rejected, semantic.neutral, semantic.neutralSoft),
+}[status]);
+
+export function StatusPill({ pill }: { pill: Pill }) {
   return (
-    <View className="rounded-full px-2 py-0.5" style={{ backgroundColor: TONES[status].background }}>
-      <Text className="text-xs font-bold" style={{ color: TONES[status].color }}>{SUPPLY_STATUS_LABELS[status]}</Text>
+    <View className="rounded-full px-2 py-0.5" style={{ backgroundColor: pill.background }}>
+      <Text className="text-xs font-bold" style={{ color: pill.color }}>{pill.label}</Text>
     </View>
   );
 }
 
-/** One request in a list that reads as a single card. */
-export function SupplyRequestRow({ title, subtitle, status, first, last, onPress }: {
-  title: string; subtitle: string; status: SupplyStatus; first: boolean; last: boolean; onPress: () => void;
+/** One request or delivery in a list that reads as a single card. */
+export function SupplyRow({ title, subtitle, pill, first, last, onPress }: {
+  title: string; subtitle: string; pill?: Pill; first: boolean; last: boolean; onPress: () => void;
 }) {
   return (
     <View className={`overflow-hidden border-x border-border-soft bg-surface-elevated px-3.5 ${first ? 'rounded-t-[18px] border-t' : ''} ${last ? 'rounded-b-[18px] border-b' : ''}`}>
       <View style={last ? { marginBottom: -1 } : undefined}>
-        <Row title={title} subtitle={subtitle} tag={<StatusPill status={status} />} onPress={onPress} accessibilityLabel={`${title}, ${SUPPLY_STATUS_LABELS[status]}`} />
+        <Row title={title} subtitle={subtitle} tag={pill ? <StatusPill pill={pill} /> : undefined} onPress={onPress}
+          accessibilityLabel={pill ? `${title}, ${pill.label}` : title} />
       </View>
     </View>
   );
 }
 
-/** What was asked for, line by line, with whatever can be done about it underneath. */
+/** Section name above a card of rows, the same on the branch's side and the kitchen's. */
+export function ListHeading({ label }: { label: string }) {
+  return <Text accessibilityRole="header" className="px-1 pb-2 pt-4 text-xs font-extrabold uppercase tracking-wide text-text-secondary">{label}</Text>;
+}
+
+/** What was asked for and, once it has gone, what went and what arrived, with what can be done underneath. */
 export function SupplyRequestSheet({ request, title, onClose, children }: {
   request: SupplyRequest | null; title: string; onClose: () => void; children?: React.ReactNode;
 }) {
+  const delivery = request?.status === 'sent' ? request.delivery ?? null : null;
+  const columns: QtyColumn[] = !delivery ? ['asked'] : delivery.status === 'unchecked' ? ['asked', 'sent'] : ['asked', 'sent', 'received'];
   return (
     <Sheet visible={request !== null} onClose={onClose} title={title}>
       {request ? (
         <View>
-          <View className="flex-row items-center justify-between gap-3 pb-2">
+          <View className="flex-row items-center justify-between gap-3 pb-3">
             <Text className="min-w-0 flex-1 text-sm font-semibold text-text-secondary">{supplyTime(request.createdAt)} · {request.requestedBy}</Text>
-            <StatusPill status={request.status} />
+            <StatusPill pill={requestPill(request.status)} />
           </View>
-          {request.lines.map((line) => (
-            <View key={line.itemId} className="flex-row items-center justify-between gap-3 border-t border-border-soft py-2">
-              <Text className="min-w-0 flex-1 text-[15px] font-semibold text-text-primary">{line.name}</Text>
-              <Text className="text-[15px] font-extrabold text-text-primary" style={{ fontVariant: ['tabular-nums'] }}>{formatQty(line.qty, line.unit)}</Text>
-            </View>
-          ))}
+          <QtyTable columns={columns} rows={delivery ? delivery.lines : request.lines.map((l) => ({ itemId: l.itemId, name: l.name, unit: l.unit, asked: l.qty }))} />
           {request.note ? <Text className="border-t border-border-soft pt-2 text-sm text-text-secondary">{request.note}</Text> : null}
+          {delivery?.reason ? <Text className="border-t border-border-soft pt-2 text-sm text-text-secondary">Difference: {delivery.reason}</Text> : null}
           {request.closedAt && request.status !== 'cancelled' ? <Text className="pt-2 text-xs text-text-secondary">{SUPPLY_STATUS_LABELS[request.status]} {supplyTime(request.closedAt)}{request.closedBy ? ` by ${request.closedBy}` : ''}</Text> : null}
+          {delivery && delivery.status !== 'unchecked' ? <Text className="pt-1 text-xs text-text-secondary">{DELIVERY_LABELS[delivery.status]}{delivery.decidedBy ? ` by ${delivery.decidedBy}` : delivery.checkedBy ? ` · checked by ${delivery.checkedBy}` : ''}</Text> : null}
           {children}
         </View>
       ) : null}

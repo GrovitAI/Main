@@ -12,9 +12,9 @@ import { AmountPanel, Avatar, LinkButton, PrimaryButton, Sheet, TextField, Value
 import { DateField, isValidDateKey, useDateGuard } from './forms';
 
 /** The branch or vendor once chosen: its circle, name and balance, with Change to pick again. */
-export function WhoRow({ name, sub, onChange }: { name: string; sub?: string; onChange?: () => void }) {
+export function WhoRow({ name, sub, onChange, fixed = false }: { name: string; sub?: string; onChange?: () => void; /** Set by what is being answered, so it reads normally. */ fixed?: boolean }) {
   return (
-    <ValueRow label={name} sub={sub} value={onChange ? 'Change' : null} placeholder="" action={onChange ? 'chevron' : 'none'} disabled={!onChange}
+    <ValueRow label={name} sub={sub} value={onChange ? 'Change' : null} placeholder="" action={onChange ? 'chevron' : 'none'} disabled={!onChange} dim={!fixed}
       onPress={() => onChange?.()} lead={<Avatar name={name} size={36} ring={false} />} />
   );
 }
