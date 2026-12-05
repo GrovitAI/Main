@@ -49,8 +49,8 @@ function QtyBox({ it, qty, onChange, autoFocus }: { it: KitchenItem; qty: number
   );
 }
 
-const SlipRow = memo(function SlipRow({ it, line, first, showAmounts, typedRate, focusQty, onType, onRate, onRemove }: {
-  it: KitchenItem; line: DraftLine; first: boolean; showAmounts: boolean; typedRate: boolean; focusQty: boolean;
+const SlipRow = memo(function SlipRow({ it, line, first, showAmounts, typedRate, focusQty, asked, onType, onRate, onRemove }: {
+  it: KitchenItem; line: DraftLine; first: boolean; showAmounts: boolean; typedRate: boolean; focusQty: boolean; asked?: number;
   onType: (itemId: string, line: DraftLine) => void; onRate: (itemId: string) => void; onRemove: (itemId: string) => void;
 }) {
   const noRate = line.price === null;
@@ -76,6 +76,7 @@ const SlipRow = memo(function SlipRow({ it, line, first, showAmounts, typedRate,
             {total === null ? null : <Text className="text-[13px] font-extrabold text-text-primary" style={tabular}>{formatMoney(total)}</Text>}
           </View>
         ) : null}
+        {asked === undefined ? null : <Text className="text-xs font-extrabold text-text-primary" numberOfLines={1}>Asked {formatQty(asked, it.unit)}</Text>}
         <Text className="text-xs font-semibold text-text-secondary" numberOfLines={1}>{formatQty(it.stock, it.unit)} in stock</Text>
       </View>
       <QtyBox it={it} qty={line.qty} autoFocus={focusQty} onChange={(qty) => onType(it.id, { ...line, qty })} />
@@ -88,7 +89,7 @@ const SlipRow = memo(function SlipRow({ it, line, first, showAmounts, typedRate,
 });
 
 /** The lines on the slip, in the order they were added. */
-export function SlipLines({ items, lines, order, onChange, onType, onRate, showAmounts, typedRate, focusItemId }: {
+export function SlipLines({ items, lines, order, onChange, onType, onRate, showAmounts, typedRate, focusItemId, asked }: {
   items: ReadonlyMap<string, KitchenItem>; lines: DraftLines; order: readonly string[];
   onChange: (lines: DraftLines, order: string[]) => void;
   onType: (itemId: string, line: DraftLine) => void;
@@ -99,6 +100,8 @@ export function SlipLines({ items, lines, order, onChange, onType, onRate, showA
   typedRate: boolean;
   /** The line just added, whose quantity takes the cursor. */
   focusItemId: string | null;
+  /** Task 350: what a branch asked for, shown on the lines that came from its request. */
+  asked?: Readonly<Record<string, number>>;
 }) {
   const shown = order.filter((id) => id in lines && items.has(id));
   const remove = (itemId: string) => {
@@ -115,7 +118,7 @@ export function SlipLines({ items, lines, order, onChange, onType, onRate, showA
         const it = items.get(id);
         const line = lines[id];
         if (!it || !line) return null;
-        return <SlipRow key={id} it={it} line={line} first={i === 0} showAmounts={showAmounts} typedRate={typedRate} focusQty={focusItemId === id}
+        return <SlipRow key={id} it={it} line={line} first={i === 0} showAmounts={showAmounts} typedRate={typedRate} focusQty={focusItemId === id} asked={asked?.[id]}
           onType={onType} onRate={onRate} onRemove={remove} />;
       })}
     </View>

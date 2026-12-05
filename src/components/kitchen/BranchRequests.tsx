@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import { Text } from '@/components/ui/Typography';
 import { confirmAction } from '@/lib/pos/dialogs';
 import { closeSupplyRequest } from '@/lib/pos/supply-service';
@@ -28,18 +29,23 @@ export function BranchRequests({ header, list, error, onReload }: {
   const items = list ? [...rows(`Waiting · ${list.waiting.length}`, list.waiting), ...rows('Answered', list.closed)] : [];
   const open = openId && list ? [...list.waiting, ...list.closed].find((r) => r.id === openId) ?? null : null;
 
-  const answer = async (request: SupplyRequest, status: 'sent' | 'declined'): Promise<void> => {
+  const declineNow = async (request: SupplyRequest): Promise<void> => {
     if (busy) return;
     setBusy(true);
     setFailed(null);
-    const res = await closeSupplyRequest(request.id, status);
+    const res = await closeSupplyRequest(request.id, 'declined');
     setBusy(false);
     setOpenId(null);
     setFailed(res.error);
     await onReload();
   };
   const decline = (request: SupplyRequest): void => {
-    confirmAction('Decline this request?', `${request.outletName} will see it as declined.`, 'Decline', () => void answer(request, 'declined'));
+    confirmAction('Decline this request?', `${request.outletName} will see it as declined.`, 'Decline', () => void declineNow(request));
+  };
+  // Task 350: sending is how a request is answered; the Send slip marks it sent when it saves.
+  const send = (request: SupplyRequest): void => {
+    setOpenId(null);
+    router.push({ pathname: '/central-kitchen/send', params: { request: request.id } });
   };
 
   return (
@@ -68,9 +74,8 @@ export function BranchRequests({ header, list, error, onReload }: {
       <SupplyRequestSheet request={open} title={open?.outletName ?? 'Request'} onClose={() => setOpenId(null)}>
         {open?.status === 'waiting' && can('entries.send') ? (
           <View className="mt-3 gap-1">
-            {/* Marking it does not record the delivery: that is still done on Send. */}
-            <PrimaryButton label="Mark as sent" onPress={() => void answer(open, 'sent')} loading={busy} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Decline request" onPress={() => decline(open)} className="min-h-11 items-center justify-center rounded-xl hover:bg-surface-tint">
+            <PrimaryButton label="Send" onPress={() => send(open)} disabled={busy} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Decline request" onPress={() => decline(open)} disabled={busy} className="min-h-11 items-center justify-center rounded-xl hover:bg-surface-tint">
               <Text className="text-sm font-bold text-text-secondary">Decline</Text>
             </Pressable>
           </View>

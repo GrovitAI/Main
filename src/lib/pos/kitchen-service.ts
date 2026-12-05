@@ -591,6 +591,22 @@ export async function postKitchenEntry(input: PostEntryInput, lockReason: string
 }
 
 /**
+ * Task 350: records a send that answers a branch's request and marks that request sent, in one
+ * step in the database, so neither happens without the other and it cannot be sent twice.
+ */
+export async function postKitchenSupplySend(requestId: string, input: Extract<PostEntryInput, { type: 'sent' }>, lockReason: string | null = null): Promise<ServiceResult<KitchenEntry>> {
+  try {
+    const { data, error } = await supabase.rpc('kitchen_supply_send', { p_request_id: requestId, p: withLockReason(entryPayload(input), lockReason) });
+    if (error && error.message.includes('SUPPLY_CLOSED')) return { data: null, error: 'This request has already been answered. Check History before sending it again.' };
+    if (error && error.message.includes('SUPPLY_NOT_ALLOWED')) return { data: null, error: 'Your login cannot do this.' };
+    if (error || !isRecord(data)) return { data: null, error: explain(error, 'Unable to save the send.') };
+    return { data: mapEntry({ ...data, lines: [] }), error: null };
+  } catch (err) {
+    return { data: null, error: explain(err, 'Unable to save the send.') };
+  }
+}
+
+/**
  * Corrects an entry. The database voids the old one with the reason "Edited"
  * and posts this one in its place in a single transaction; payments that
  * covered the old buy or send carry over to the new one as far as its amount

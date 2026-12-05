@@ -60,5 +60,5 @@ export const cancelSupplyRequest = (id: string): Promise<ServiceResult<SupplyReq
 
 export const fetchKitchenSupply = (): Promise<ServiceResult<SupplyList>> => call('kitchen_supply_list', kitchenScope(), parseSupplyList);
 
-export const closeSupplyRequest = (id: string, status: 'sent' | 'declined'): Promise<ServiceResult<SupplyRequest>> =>
+export const closeSupplyRequest = (id: string, status: 'declined'): Promise<ServiceResult<SupplyRequest>> =>
   call('kitchen_supply_close', { ...kitchenScope(), p_request_id: id, p_status: status }, parseSupplyRequest, true);

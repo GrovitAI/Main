@@ -5,12 +5,14 @@ import { useLocalSearchParams } from 'expo-router';
 import { backToKitchen } from '@/lib/pos/kitchen-nav';
 import { useLeaveGuard, useTypedChanges } from '@/lib/pos/use-leave-guard';
 import { MessageCircle } from 'lucide-react-native';
-import { editKitchenEntry, postKitchenEntry, kitchenBranch, saveKitchenItem } from '@/lib/pos/kitchen-service';
+import { editKitchenEntry, postKitchenEntry, postKitchenSupplySend, kitchenBranch, saveKitchenItem } from '@/lib/pos/kitchen-service';
+import { fetchKitchenSupply } from '@/lib/pos/supply-service';
+import { sendFromRequest, supplyTime, type SupplyRequest } from '@/lib/pos/supply-utils';
 import { useKitchenAccess, useKitchenData, useKitchenStore } from '@/lib/pos/use-kitchen-store';
 import { formatDayLabel, formatMoney, formatQty, linesTotal, localDateKey, oftenSent, slipText, whatsappUrl, partyBalanceOf } from '@/lib/pos/kitchen-utils';
 import type { KitchenEntry, KitchenEntryType, PostEntryInput } from '@/lib/pos/kitchen-types';
 import { KeyboardAvoider } from '@/components/ui/KeyboardAvoider';
-import { Field, GhostButton, KHeader, KScreen, Notice, PrimaryButton, SettingsGroup, Sheet } from '@/components/kitchen/ui';
+import { Field, GhostButton, KHeader, KScreen, LinkButton, Notice, PrimaryButton, SettingsGroup, Sheet } from '@/components/kitchen/ui';
 import { useResponsive } from '@/lib/pos/useResponsive';
 import { buzz } from '@/lib/pos/kitchen-haptics';
 import { useDateGuard, PartyPicker, draftToLines, isValidDateKey, typedLines } from '@/components/kitchen/forms';
@@ -27,12 +29,15 @@ const EDITABLE: readonly KitchenEntryType[] = ['sent'];
  * (beside the slip on a computer). Finished goods and raw materials both go. The rate
  * starts at the item's set price; an item without one asks for it, and the rate typed becomes
  * its price for next time. Stock goes down; the branch owes the total.
+ *
+ * Task 350: opened from a branch's request, the slip starts with the branch and the quantities
+ * asked, all still editable, and saving also marks that request sent.
  */
 export default function SendScreen() {
   const data = useKitchenData();
   const access = useKitchenAccess();
   const { showAmounts } = access;
-  const params = useLocalSearchParams<{ party?: string; edit?: string }>();
+  const params = useLocalSearchParams<{ party?: string; edit?: string; request?: string }>();
   const { editing, missing } = useEditEntry(EDITABLE);
   const [partyId, setPartyId] = useState<string | null>(params.party ?? null);
   const [date, setDate] = useState(localDateKey());
@@ -49,6 +54,36 @@ export default function SendScreen() {
   const leaving = useRef(false);
   const [prefilled, setPrefilled] = useState<string | null>(null);
   const phone = !useResponsive().isTablet;
+  const requestId = params.edit ? null : params.request ?? null;
+  const [request, setRequest] = useState<SupplyRequest | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [asked, setAsked] = useState<Record<string, number>>({});
+  const [missingNames, setMissingNames] = useState<string[]>([]);
+  const [matched, setMatched] = useState(false);
+
+  // Answering a request: the slip starts from it, once the kitchen's items and branches are here.
+  useEffect(() => {
+    if (!requestId || !data.loaded) return;
+    let live = true;
+    setRequestError(null);
+    void fetchKitchenSupply().then((res) => {
+      if (!live) return;
+      const found = res.data?.waiting.find((r) => r.id === requestId);
+      if (!found) { setRequestError(res.error ?? 'This request has already been answered.'); return; }
+      const from = sendFromRequest(found, data.itemsById, data.parties);
+      setRequest(found);
+      setPartyId(from.partyId);
+      setMatched(from.partyId !== null);
+      setAsked(from.asked);
+      setMissingNames(from.missing);
+      draft.reset(from.lines, from.order);
+      setPrefilled(found.id);
+    });
+    return () => { live = false; };
+    // Read once for this request: reloading the books must not undo what has been typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestId, data.loaded, attempt]);
 
   // Editing: the form starts from the send as it was saved.
   useEffect(() => {
@@ -70,7 +105,8 @@ export default function SendScreen() {
   const picks = useMemo(() => (partyId && !editing ? oftenSent(data.entries, partyId) : []), [data.entries, partyId, editing]);
   const dateOk = useDateGuard(date, lockReason);
   const balanceNow = partyBalanceOf(data.balances, partyId);
-  const reason = !partyId ? 'Choose a branch'
+  const reason = requestId && !request ? (requestError ? 'Request not available' : 'Loading the request')
+    : !partyId ? 'Choose a branch'
     : withQty.length === 0 ? 'Add a quantity'
     : unpricedName ? (showAmounts ? `Set ${unpricedName}’s rate` : `${unpricedName} has no price yet`)
     : !isValidDateKey(date) || !dateOk ? 'Check the date' : undefined;
@@ -83,8 +119,10 @@ export default function SendScreen() {
     if (!partyId || !chosen || chosen.length === 0 || missing) return;
     setSaving(true);
     setError(null);
-    const input: PostEntryInput = { type: 'sent', party_id: partyId, entry_date: date, lines: chosen, note: note.trim() || null };
-    const res = editing ? await editKitchenEntry(editing.id, input, lockReason) : await postKitchenEntry(input, lockReason);
+    const input = { type: 'sent', party_id: partyId, entry_date: date, lines: chosen, note: note.trim() || null } satisfies PostEntryInput;
+    const res = editing ? await editKitchenEntry(editing.id, input, lockReason)
+      : requestId ? await postKitchenSupplySend(requestId, input, lockReason)
+        : await postKitchenEntry(input, lockReason);
     if (res.error || !res.data) {
       setSaving(false);
       setError(res.error ?? 'Unable to save the send.');
@@ -140,7 +178,7 @@ export default function SendScreen() {
     <LinePad key={activeItem.id} it={activeItem} line={activeLine} field={active.field} showAmounts={showAmounts}
       onField={(f) => draft.setActive({ itemId: activeItem.id, field: f })} onChange={(l) => draft.update(activeItem.id, l)} onDone={() => draft.setActive(null)} />
   ) : null;
-  const caption = !party ? 'No items yet' : withQty.length === 0 ? 'No items yet' : `${party.name} will owe`;
+  const caption = withQty.length === 0 ? 'No items yet' : party ? `${party.name} will owe` : 'Total';
   const footer = phone && pad ? pad : (
     <TotalBar caption={caption} total={formatMoney(total)} showTotal={showAmounts && withQty.length > 0}>
       <PrimaryButton label={editing ? 'Save changes' : showAmounts && total > 0 ? `Send · ${formatMoney(total)}` : 'Send'} onPress={() => void save()} disabled={!canSave || posted} loading={saving} reason={reason} />
@@ -150,7 +188,7 @@ export default function SendScreen() {
   const who = party ? (
     <SettingsGroup>
       <WhoRow name={party.name} sub={showAmounts ? (balanceNow > 0 ? `Owes ${formatMoney(balanceNow)}` : balanceNow < 0 ? `${formatMoney(-balanceNow)} in credit` : 'Settled up') : undefined}
-        onChange={editing ? undefined : () => setPartyId(null)} />
+        fixed={matched} onChange={editing || matched ? undefined : () => setPartyId(null)} />
     </SettingsGroup>
   ) : (
     <Field label="To">
@@ -165,6 +203,14 @@ export default function SendScreen() {
       </SettingsGroup>
     </View>
   ) : null;
+  const fromRequest = !requestId ? null : requestError ? (
+    <Notice text={requestError} action={<LinkButton label="Try again" onPress={() => setAttempt((n) => n + 1)} />} />
+  ) : request ? (
+    <View className="mb-2.5">
+      <Notice tone="neutral" text={`${request.outletName} asked on ${supplyTime(request.createdAt)}${request.note ? `: ${request.note}` : ''}`} />
+      {missingNames.length > 0 ? <Notice text={`No longer an item, so not on the slip: ${missingNames.join(', ')}`} /> : null}
+    </View>
+  ) : null;
   const onSlip = order.filter((id) => id in lines).length;
   const items = (
     <View>
@@ -173,7 +219,7 @@ export default function SendScreen() {
       </View>
       {onSlip > 0 ? (
         <Field label={`On this slip · ${onSlip}`}>
-          <SlipLines items={data.itemsById} lines={lines} order={order} onChange={draft.change} onType={draft.update} showAmounts={showAmounts}
+          <SlipLines items={data.itemsById} lines={lines} order={order} onChange={draft.change} onType={draft.update} showAmounts={showAmounts} asked={asked}
             typedRate={!phone} focusItemId={draft.lastAdded} onRate={(itemId) => { Keyboard.dismiss(); draft.setActive({ itemId, field: 'rate' }); }} />
         </Field>
       ) : null}
@@ -185,9 +231,9 @@ export default function SendScreen() {
       <KScreen footer={phone ? footer : undefined}>
         <KHeader title={editing ? 'Edit send' : 'Send'} onBack={() => backToKitchen()} />
         {missing ? <Notice text="That entry cannot be edited here: it is deleted, older than three months, or not a send." /> : null}
-        {phone ? <>{who}{items}{details}</> : (
+        {phone ? <>{fromRequest}{who}{items}{details}</> : (
           <View className="flex-row" style={{ gap: 20 }}>
-            <View style={{ width: 340 }}>{who}{details}</View>
+            <View style={{ width: 340 }}>{fromRequest}{who}{details}</View>
             <View className="min-w-0 flex-1" style={{ marginTop: party ? -10 : 0 }}>
               {items}
               <View className="mt-4">{footer}</View>
