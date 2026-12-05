@@ -291,6 +291,9 @@ if (-not $DryRun) {
     }
   }
 
+  # Staging must never alert a real phone: no push addresses are kept from the copy (task 349).
+  & $psql "--dbname=$stagingUri" '--quiet' '--command' 'DO $$ BEGIN IF to_regclass(''public.push_devices'') IS NOT NULL THEN DELETE FROM public.push_devices; END IF; END $$;' | Out-Null
+
   Write-Host ''
   Write-Host 'Done.' -ForegroundColor Green
   Write-Host "  Staging $stagingRef now has $tables tables, $bills bills and $users sign-ins."
