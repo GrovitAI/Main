@@ -34,9 +34,5 @@
 # Tasks 321, 326 and 327 (20261117100000, 20261119100000, 20261119110000) were applied to production by the owner on 2026-11-23 and merged (PRs #22, #23).
 # Tasks 329-330 (20261123100000, 20261123110000) were applied to production by the owner on 2026-11-23 and merged (PR #24).
 # Task 348 (20261204110000_kitchen_drawings_overdraw.sql) was run on production by the owner on 2026-12-04.
-# Task 350 (send from a supply request), applied to staging 2026-12-05.
-20261206100000_kitchen_supply_send.sql
-# Task 351 (delivery check; run after the file above), applied to staging 2026-12-05.
-20261207100000_kitchen_delivery_check.sql
-# Task 352 (expense split with branches), applied to staging 2026-12-05.
-20261208100000_kitchen_expense_split.sql
+# Task 349 (20261205100000_push_notifications.sql) was applied to production by the owner on 2026-12-05 and checked read-only.
+# Tasks 350-352 (20261206100000, 20261207100000, 20261208100000) were run on production by the owner on 2026-12-05 and checked read-only. Nothing is pending.

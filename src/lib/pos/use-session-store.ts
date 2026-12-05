@@ -3,6 +3,7 @@ import { storage } from './storage';
 import { supabase } from './supabase';
 import { getPermissionsForRole, type PosSession, type UserRole, type Branch, type TerminalStatus } from './session-context';
 import { isOfflineError } from './kitchen-utils';
+import { unregisterPush } from './push-service';
 
 /** Said on the loading screen when the app opens without reaching the server (task 266). */
 export const OFFLINE_START_TEXT = 'Can’t reach the server. Check the internet connection, then try again.';
@@ -201,6 +202,8 @@ export const useSessionStore = create<SessionState>((set) => {
     signOut: async () => {
       set({ isLoading: true, error: null });
       try {
+        // While still signed in: this phone stops getting this login's alerts (task 349).
+        await unregisterPush();
         await supabase.auth.signOut({ scope: 'local' });
         set({ session: null, isLoading: false });
         if (typeof window !== 'undefined' && window.localStorage) {
