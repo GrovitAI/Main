@@ -6,7 +6,7 @@ import { FlatList, Image, Platform, Pressable, View, type ImageSourcePropType, t
 import { Text } from '@/components/ui/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { Home, Boxes, PackageCheck, Store, Truck, History, BarChart3, ClipboardCheck, Receipt, Ellipsis, PanelLeft, PanelLeftClose, Plus, ShieldCheck, Lock, type LucideIcon } from 'lucide-react-native';
+import { Home, Boxes, PackageCheck, Store, Truck, History, BarChart3, ClipboardCheck, Receipt, Ellipsis, PanelLeft, PanelLeftClose, Plus, ShieldCheck, Tags, Lock, type LucideIcon } from 'lucide-react-native';
 import { colors } from '@/lib/pos/brand';
 import { useResponsive } from '@/lib/pos/useResponsive';
 import { PhoneWebFrame } from '@/components/phone/PhoneWebFrame';
@@ -221,6 +221,7 @@ function BottomBar({ state, navigation }: BarProps) {
       </Sheet>
       <Sheet visible={sheet === 'more'} onClose={() => setSheet(null)} title="More">
         {more.map(t => <SheetRow key={t.name} icon={t.icon} label={t.label} caption={MORE_CAPTIONS[t.name]} selected={activeName === t.name} onPress={() => openTab(t.name)} />)}
+        {access.can('setup.categories') ? <SheetRow icon={Tags} label="Categories and particulars" caption="What Bought and Spent are filed under" onPress={() => go('/central-kitchen/purchase-categories')} /> : null}
         {access.isOwner ? <SheetRow icon={ShieldCheck} label="Team and day lock" caption="Logins, permissions, locks" badge="Owner" onPress={() => go('/central-kitchen/team')} /> : null}
       </Sheet>
     </View>
