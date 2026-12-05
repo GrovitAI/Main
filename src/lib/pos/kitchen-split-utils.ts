@@ -16,11 +16,39 @@ export const isShare = (e: Pick<KitchenEntry, 'type' | 'share_of'>): boolean => 
 export const sharesOf = <T extends Pick<KitchenEntry, 'type' | 'share_of' | 'voided_at'>>(entries: readonly T[], expenseId: string): T[] =>
   entries.filter((e) => e.share_of === expenseId && e.voided_at === null);
 
-/** The boxes that hold an amount, as shares. */
-export const typedShares = (typed: Readonly<Record<string, string>>): Share[] =>
-  Object.entries(typed)
-    .map(([party_id, value]) => ({ party_id, amount: parseAmount(value) }))
-    .filter((s) => s.amount > 0);
+/**
+ * Task 354: who shares, and which amounts were typed. A ticked branch without a typed amount takes
+ * an equal part of what is left, so the shares follow the bill until someone changes one.
+ */
+export type SplitChoice = { ticked: readonly string[]; fixed: Readonly<Record<string, string>> };
+export const NO_SPLIT: SplitChoice = { ticked: [], fixed: {} };
+
+/** Each ticked branch's amount, to the paisa: odd paise go one each to the first ones. */
+export function splitAmounts(bill: number, { ticked, fixed }: SplitChoice): Record<string, number> {
+  const typed = (id: string): number | null => (fixed[id] === undefined ? null : paise(parseAmount(fixed[id] ?? '')));
+  const free = ticked.filter((id) => typed(id) === null);
+  const left = Math.max(0, paise(bill) - ticked.reduce((sum, id) => sum + (typed(id) ?? 0), 0));
+  const each = free.length ? Math.floor(left / free.length) : 0;
+  const odd = left - each * free.length;
+  return Object.fromEntries(ticked.map((id) => {
+    const at = free.indexOf(id);
+    return [id, (at < 0 ? typed(id) ?? 0 : each + (at < odd ? 1 : 0)) / 100];
+  }));
+}
+
+/** The shares to save: every ticked branch with something to pay. */
+export function choiceShares(bill: number, choice: SplitChoice): Share[] {
+  const amounts = splitAmounts(bill, choice);
+  return choice.ticked.map((party_id) => ({ party_id, amount: amounts[party_id] ?? 0 })).filter((s) => s.amount > 0);
+}
+
+/** A saved split as a choice: still equal if that is what it was, else each amount as it stands. */
+export function choiceFrom(bill: number, shares: readonly Share[]): SplitChoice {
+  const ticked = shares.map((s) => s.party_id);
+  const sorted = (amounts: number[]): string => amounts.map(paise).sort((a, b) => a - b).join();
+  const equal = sorted(Object.values(splitAmounts(bill, { ticked, fixed: {} }))) === sorted(shares.map((s) => s.amount));
+  return { ticked, fixed: equal ? {} : Object.fromEntries(shares.map((s) => [s.party_id, String(s.amount)])) };
+}
 
 export const shareTotal = (shares: readonly Pick<Share, 'amount'>[]): number =>
   shares.reduce((sum, s) => sum + paise(s.amount), 0) / 100;
