@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useKitchenAccess } from '@/lib/pos/use-kitchen-store';
+import { useKitchenAccess, useKitchenData } from '@/lib/pos/use-kitchen-store';
 import { ActivityIndicator, Animated, FlatList, Modal, Platform, Pressable, ScrollView, Share, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Text } from '@/components/ui/Typography';
@@ -16,7 +16,9 @@ import { downloadWorkbook } from '@/lib/pos/xlsx-export';
 import type { KitchenDateRange } from '@/lib/pos/kitchen-analytics-utils';
 import type { KitchenReport, KitchenReportFilter, KitchenReportKind, KitchenReportRow } from '@/lib/pos/kitchen-analytics-types';
 import { formatMoney, formatQty } from '@/lib/pos/kitchen-utils';
-import { Empty, KScreen, LoadingBar, Notice, Reveal, SkeletonRows, useEnterOnChange, useSlidingRect } from '@/components/kitchen/ui';
+import { Empty, KScreen, LoadingBar, Notice, Reveal, SearchBox, SkeletonRows, useEnterOnChange, useSlidingRect } from '@/components/kitchen/ui';
+import { FindRow, FindTotals, useFindEntries } from '@/components/kitchen/FindResults';
+import { findEntries, type FindHit } from '@/lib/pos/kitchen-find-utils';
 import { ReportSelect } from '@/components/kitchen/ReportSelect';
 import { ReportDateRange } from '@/components/kitchen/ReportDateRange';
 
@@ -139,6 +141,8 @@ export function AnalyticsWorkspace() {
   const [itemId, setItemId] = useState<string | null>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [includeExpenses, setIncludeExpenses] = useState(false);
+  // Task 353: a name typed here lists everything of that name in the chosen dates, with its totals.
+  const [find, setFind] = useState('');
   const [detail, setDetail] = useState(false);
   const [page, setPage] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -176,6 +180,17 @@ export function AnalyticsWorkspace() {
     exportController.current?.abort(); setExporting(false);
     return () => exportController.current?.abort();
   }, [filter, tenant_id, branchId]);
+
+  const books = useKitchenData();
+  const searchable = kind === 'sales' || kind === 'purchases';
+  const finding = searchable && find.trim().length > 0;
+  const findKind = kind === 'sales' ? 'sales' : 'purchases';
+  const found = useFindEntries(finding, findKind, dateRange.startDate, dateRange.endDate, refresh);
+  const result = useMemo(() => (finding && found.entries ? findEntries(found.entries, findKind, find, { items: books.itemsById, parties: books.partiesById }) : null),
+    [finding, found.entries, findKind, find, books.itemsById, books.partiesById]);
+  const rows: ({ key: string; hit: FindHit } | { key: string; row: KitchenReportRow })[] = finding
+    ? (result?.hits ?? []).map(hit => ({ key: hit.key, hit }))
+    : (report?.rows ?? []).map(row => ({ key: row.key, row }));
 
   const resetFilters = () => { setPartyId(null); setItemId(null); setCategory(null); setPage(0); setDetail(false); drillBase.current = null; };
   const changeDates = (next: KitchenDateRange) => {
@@ -349,14 +364,19 @@ export function AnalyticsWorkspace() {
             <ReportSelect compact={inlineFilters} label="Spending" value={includeExpenses ? 'all' : null} options={[{ id: 'all', label: 'Purchases + other expenses' }]} emptyLabel="Purchases only" onChange={id => { setIncludeExpenses(id === 'all'); setCategory(null); setPage(0); }} />
             <ReportSelect compact={inlineFilters} label="Category" value={category} options={filterOptions.categories} onChange={id => { setCategory(id); setPage(0); }} emptyLabel="All categories" />
             <ReportSelect compact={inlineFilters} label="Vendor" value={partyId} options={filterOptions.vendors} onChange={id => { setPartyId(id); setPage(0); }} emptyLabel="All vendors" />
-            {inlineFilters ? <Pressable accessibilityRole="button" accessibilityLabel="Manage purchase categories" onPress={() => router.push('/central-kitchen/purchase-categories')} className={controls + ' self-center'}><Settings2 size={18} color={colors.primary} /></Pressable> : null}
           </> : null}
         </View>
-        {kind === 'purchases' && !inlineFilters ? <Pressable accessibilityRole="button" onPress={() => router.push('/central-kitchen/purchase-categories')} className={controls + ' mt-1 self-start'}>
-          <Settings2 size={16} color={colors.primary} /><Text className="text-xs font-bold text-primary">Manage purchase categories</Text>
-        </Pressable> : null}
         </View></Reveal>
       </View>
+      {searchable ? <SearchBox value={find} onChange={setFind} placeholder={kind === 'sales' ? 'Search items or branches' : 'Search milk, gas, a vendor…'} /> : null}
+      {kind === 'purchases' && !finding && kitchenAccess.can('setup.categories') ? <Pressable accessibilityRole="button" onPress={() => router.push('/central-kitchen/purchase-categories')} className={controls + ' self-start'}>
+        <Text className="text-xs font-bold text-primary">Categories and particulars</Text>
+      </Pressable> : null}
+      {finding ? <>
+        {found.error ? <Notice text={found.error} /> : null}
+        {result && result.hits.length > 0 ? <FindTotals result={result} /> : null}
+        {!result && !found.error ? <SkeletonRows count={4} height={44} label="Searching" /> : null}
+      </> : <>
         {kind === 'profit' && summary ? <Animated.View style={[reportEnter, stale ? dim : null]}><ProfitStatement summary={summary} desktop={desktop} /></Animated.View> : null}
         {kind === 'profit' ? null : <Animated.View style={[reportEnter, stale ? dim : null]}><View testID="kitchen-report-kpis" className={stackedMetrics ? 'gap-2' : 'flex-row gap-2'}>
           {metrics.map(metric => <View key={metric.label} className={'min-w-0 rounded-xl border border-border-soft bg-surface-elevated py-2 ' + (desktop ? 'px-3 ' : 'px-2 ') + (stackedMetrics ? 'flex-row flex-wrap items-center justify-between gap-2' : 'flex-1 gap-1')}>
@@ -411,16 +431,17 @@ export function AnalyticsWorkspace() {
         <Text className={(salesColumns ? 'min-w-0 flex-1' : 'w-32') + ' text-right text-xs font-bold text-text-secondary'}>{isMoney(rowKind) ? 'Received / paid' : 'Value'}</Text>
         </>}
       </View> : null}
+      </>}
     </View>
   );
   return (
     <KScreen scroll={false}>
-      <FlatList data={report?.rows ?? []} keyExtractor={row => row.key} className={'w-full flex-1 self-center ' + (desktop ? 'max-w-[1120px] px-4' : 'max-w-[720px] px-3')}
+      <FlatList data={rows} keyExtractor={row => row.key} className={'w-full flex-1 self-center ' + (desktop ? 'max-w-[1120px] px-4' : 'max-w-[720px] px-3')}
         onLayout={event => setReportWidth(event.nativeEvent.layout.width)}
         ListHeaderComponent={listHeader} contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={!loading && !error ? <Animated.View style={reportEnter}><View className="rounded-xl bg-surface-elevated"><Empty title="No entries for this selection" body="Choose another month or clear the filters. New kitchen entries will appear here after you refresh." action={<Pressable accessibilityRole="button" onPress={resetFilters} className={controls}><Text className="font-bold text-primary">Clear filters</Text></Pressable>} /></View></Animated.View> : null}
-        renderItem={({ item }) => <Animated.View style={[reportEnter, stale ? dim : null]} pointerEvents={stale ? 'none' : 'auto'}>{rowKind === 'profit' ? <ProfitRow row={item} desktop={desktop} /> : <ReportRow row={item} desktop={desktop} availableWidth={reportWidth} detail={rowDetail} reportKind={rowKind} total={report?.filtered_paise ?? 0} onPress={() => inspect(item)} />}</Animated.View>}
-        ListFooterComponent={report?.total_rows ? <View className="mt-3 flex-row items-center justify-between gap-2">
+        ListEmptyComponent={finding ? (result ? <View className="rounded-xl bg-surface-elevated"><Empty title="Nothing by that name" body="Try another word or a longer date range." /></View> : null) : !loading && !error ? <Animated.View style={reportEnter}><View className="rounded-xl bg-surface-elevated"><Empty title="No entries for this selection" body="Choose another month or clear the filters. New kitchen entries will appear here after you refresh." action={<Pressable accessibilityRole="button" onPress={resetFilters} className={controls}><Text className="font-bold text-primary">Clear filters</Text></Pressable>} /></View></Animated.View> : null}
+        renderItem={({ item }) => 'hit' in item ? <FindRow hit={item.hit} /> : <Animated.View style={[reportEnter, stale ? dim : null]} pointerEvents={stale ? 'none' : 'auto'}>{rowKind === 'profit' ? <ProfitRow row={item.row} desktop={desktop} /> : <ReportRow row={item.row} desktop={desktop} availableWidth={reportWidth} detail={rowDetail} reportKind={rowKind} total={report?.filtered_paise ?? 0} onPress={() => inspect(item.row)} />}</Animated.View>}
+        ListFooterComponent={!finding && report?.total_rows ? <View className="mt-3 flex-row items-center justify-between gap-2">
           <Pressable accessibilityRole="button" disabled={page === 0 || loading} onPress={() => setPage(value => value - 1)} className={controls + (page === 0 || loading ? ' opacity-40' : '')}><Text className="font-bold text-primary">Previous</Text></Pressable>
           <Text className="text-xs text-text-secondary">Page {page + 1} of {Math.ceil(report.total_rows / KITCHEN_REPORT_PAGE_SIZE)}</Text>
           <Pressable accessibilityRole="button" disabled={(page + 1) * KITCHEN_REPORT_PAGE_SIZE >= report.total_rows || loading} onPress={() => setPage(value => value + 1)} className={controls + ((page + 1) * KITCHEN_REPORT_PAGE_SIZE >= report.total_rows || loading ? ' opacity-40' : '')}><Text className="font-bold text-primary">Next</Text></Pressable>

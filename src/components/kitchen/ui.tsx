@@ -872,7 +872,7 @@ export function SelectRow<T extends string>({ label, hint, value, valueLabel, op
  * route, a date, a quantity). Not answered yet, it shows the placeholder in grey; a required one
  * carries a red star.
  */
-export function ValueRow({ label, value, placeholder = 'Choose', required = false, onPress, lead, sub, action = 'chevron', disabled = false }: {
+export function ValueRow({ label, value, placeholder = 'Choose', required = false, onPress, lead, sub, action = 'chevron', disabled = false, dim = true }: {
   label: string; value?: string | null; placeholder?: string; required?: boolean; onPress: () => void;
   /** Something before the label, such as an initial circle. */
   lead?: React.ReactNode;
@@ -881,11 +881,13 @@ export function ValueRow({ label, value, placeholder = 'Choose', required = fals
   /** What sits after the value: a chevron for a choice, an arrow for a page it opens, a plus for something optional not added yet. */
   action?: 'chevron' | 'open' | 'plus' | 'none';
   disabled?: boolean;
+  /** False for a row that is fixed rather than unavailable: it cannot be tapped but reads normally. */
+  dim?: boolean;
 }) {
   const answered = value !== undefined && value !== null && value !== '';
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${label}: ${answered ? value : placeholder}`} accessibilityState={{ disabled }}
-      className={rowClass + (disabled ? ' opacity-50' : '')}>
+      className={rowClass + (disabled && dim ? ' opacity-50' : '')}>
       {lead ?? null}
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-[15px] font-bold leading-5 text-text-primary" numberOfLines={1}>

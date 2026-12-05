@@ -3,10 +3,11 @@
  * (cleared, part left, open); a strip of how old the open amounts are, each part a filter; and a
  * preview of which bills an amount being paid will clear, oldest first.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/ui/Typography';
 import { colors } from '@/lib/pos/brand';
+import { useKitchenStore } from '@/lib/pos/use-kitchen-store';
 import { formatMoney, formatDayLabel, typeLabel } from '@/lib/pos/kitchen-utils';
 import { dueState, fifoClear } from '@/lib/pos/kitchen-dues-utils';
 import { fetchKitchenDues } from '@/lib/pos/kitchen-dues-service';
@@ -77,6 +78,8 @@ export function usePartyDues(partyId: string | null): { dues: KitchenDue[] | nul
  * picked by hand are left to the picker; this shows the money that is not matched.
  */
 export function FifoPreview({ dues, amount, kind, loading = false }: { dues: readonly KitchenDue[] | null; amount: number; kind: 'branch' | 'vendor'; loading?: boolean }) {
+  const entries = useKitchenStore((state) => state.entries);
+  const shareIds = useMemo(() => new Set(entries.filter((e) => e.share_of).map((e) => e.id)), [entries]);
   if (amount <= 0) return null;
   if (dues === null) {
     return loading ? <Text className="mt-1.5 text-xs font-semibold text-text-secondary">Working out what this clears…</Text> : null;
@@ -91,7 +94,7 @@ export function FifoPreview({ dues, amount, kind, loading = false }: { dues: rea
       {shown.map(({ due, take, left }) => (
         <View key={due.entry_id ?? 'opening'} className="mt-1 flex-row items-center justify-between gap-3">
           <Text className="min-w-0 flex-1 text-[13px] font-semibold text-text-primary" numberOfLines={1}>
-            {due.entry_date === null ? 'Opening balance' : `${typeLabel(due.type === 'opening' ? 'carried' : due.type)} · ${formatDayLabel(due.entry_date)}`}
+            {due.entry_date === null ? 'Opening balance' : `${shareIds.has(due.entry_id ?? '') ? 'Share' : typeLabel(due.type === 'opening' ? 'carried' : due.type)} · ${formatDayLabel(due.entry_date)}`}
           </Text>
           <Text className="text-[13px] font-bold text-text-primary" style={{ fontVariant: ['tabular-nums'] }}>
             {left > 0 ? `${formatMoney(take)} of ${formatMoney(take + left)}` : formatMoney(take)}

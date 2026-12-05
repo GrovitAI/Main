@@ -176,7 +176,7 @@ export function MonthCloseWorkspace() {
   const figures = t ? [
     <Figure key="sales" label="Sales to branches" value={money(t.sales)} sub={t.carriedSales > 0 ? `${money(t.carriedSales)} brought forward` : null} />,
     <Figure key="purchases" label="Purchases" value={money(t.purchases)} sub={t.carriedPurchases > 0 ? `${money(t.carriedPurchases)} from earlier` : null} />,
-    <Figure key="expenses" label="Expenses" value={money(t.expenses)} sub={t.expensesLater > 0 ? `${money(t.expensesLater)} to pay later` : null} />,
+    <Figure key="expenses" label="Expenses" value={money(t.expenses)} sub={[t.shared > 0 ? `after ${money(t.shared)} shared` : null, t.expensesLater > 0 ? `${money(t.expensesLater)} to pay later` : null].filter(Boolean).join(' · ') || null} />,
     <Figure key="in" label="Money in" value={money(t.cashIn + t.bankIn)} sub={showAmounts ? `Cash ${formatMoney(t.cashIn)} · Bank ${formatMoney(t.bankIn)}` : null} tone={semantic.success} />,
     <Figure key="out" label="Money out" value={money(t.cashOut + t.bankOut)} sub={showAmounts ? `Cash ${formatMoney(t.cashOut)} · Bank ${formatMoney(t.bankOut)}` : null} tone={semantic.danger} />,
     <Figure key="end" label={fullMonth ? 'At month end' : 'At the end'} value={money(cashAndBank)}

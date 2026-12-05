@@ -68,4 +68,29 @@ describe('the send slip (task 347)', () => {
     await act(async () => { fire(labelled('Remove Lotus sauce', 'onPress'), 'onPress'); });
     expect(onChange).toHaveBeenLastCalledWith({}, []);
   });
+
+  it('shows what the branch asked on the lines that came from its request', async () => {
+    await act(async () => {
+      tree = renderer.create(
+        <SlipLines items={items} lines={{ sauce: { qty: 2, price: 440 } }} order={['sauce']} onChange={jest.fn()} onType={jest.fn()} onRate={jest.fn()}
+          showAmounts typedRate={false} focusItemId={null} asked={{ sauce: 3 }} />,
+      );
+    });
+    expect(JSON.stringify(tree?.toJSON())).toContain('Asked ');
+  });
+
+  it('says when more is going than is in stock, counting what a corrected send already holds', async () => {
+    const show = async (held?: Record<string, number>): Promise<string> => {
+      await act(async () => {
+        tree = renderer.create(
+          <SlipLines items={items} lines={{ sauce: { qty: 15, price: 440 } }} order={['sauce']} onChange={jest.fn()} onType={jest.fn()} onRate={jest.fn()}
+            showAmounts typedRate={false} focusItemId={null} held={held} />,
+        );
+      });
+      return JSON.stringify(tree?.toJSON());
+    };
+    expect(await show()).toContain('Only ');
+    await act(async () => { tree?.unmount(); });
+    expect(await show({ sauce: 5 })).not.toContain('Only ');
+  });
 });

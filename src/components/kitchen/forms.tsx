@@ -471,7 +471,7 @@ export function OpenDocsPicker({ partyId, kind, itemsById, ticked, onChange, reo
             accessibilityRole="checkbox"
             aria-checked={on}
             accessibilityState={{ checked: on }}
-            accessibilityLabel={`${typeLabel(d.type)} of ${formatDayLabel(d.entry_date)}, ${formatMoney(d.open)} open`}
+            accessibilityLabel={`${e?.share_of ? 'Share' : typeLabel(d.type)} of ${formatDayLabel(d.entry_date)}, ${formatMoney(d.open)} open`}
             // Task 226: the row reaches the card edges so its hover does; the divider stays inset.
             style={({ pressed }) => ({ marginHorizontal: -14, paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}
           >
@@ -479,7 +479,7 @@ export function OpenDocsPicker({ partyId, kind, itemsById, ticked, onChange, reo
             <Tick on={on} />
             <View className="flex-1" style={{ minWidth: 0 }}>
               <Text className="text-text-primary" style={{ fontSize: 14, fontWeight: '700' }} numberOfLines={1}>
-                {typeLabel(d.type)} · {formatDayLabel(d.entry_date)}
+                {e?.share_of ? 'Share' : typeLabel(d.type)} · {formatDayLabel(d.entry_date)}
               </Text>
               {what ? <Text className="text-text-secondary" style={{ fontSize: 12, fontWeight: '600', marginTop: 2 }} numberOfLines={1}>{what}</Text> : null}
             </View>

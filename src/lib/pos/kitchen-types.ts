@@ -145,6 +145,8 @@ export type KitchenEntry = {
   route_party_id?: string | null;
   route_dir?: KitchenRouteDir | null;
   roster_id?: string | null;
+  /** Task 352: set on a branch's share of an expense: the expense it belongs to. */
+  share_of?: string | null;
   lines: KitchenEntryLine[];
 };
 
@@ -188,7 +190,8 @@ export type PostEntryInput =
   | { type: 'bought'; party_id: string; entry_date?: string; lines: PostLineInput[]; paid: boolean; mode?: KitchenMode | null; note?: string | null; purchase_category_id?: string | null }
   | { type: 'received' | 'paid'; party_id: string; entry_date?: string; amount: number; mode: KitchenMode; note?: string | null; covers?: CoverInput[] }
   /** Task 313: paid false is Pay later, with the vendor in party_id and no mode. */
-  | { type: 'spent'; entry_date?: string; amount: number; mode: KitchenMode | null; category: string; note?: string | null; spend?: SpendDetails; paid?: boolean; party_id?: string | null }
+  /** Task 352: `shares` is what branches owe towards it. */
+  | { type: 'spent'; entry_date?: string; amount: number; mode: KitchenMode | null; category: string; note?: string | null; spend?: SpendDetails; paid?: boolean; party_id?: string | null; shares?: { party_id: string; amount: number }[] }
   /** Task 313: Pending from earlier: what a branch or vendor stood at as of a date. */
   | { type: 'carried'; party_id: string; entry_date: string; amount: number; note?: string | null }
   | { type: 'made' | 'count'; item_id: string; entry_date?: string; qty: number; note?: string | null }

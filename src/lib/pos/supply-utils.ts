@@ -1,5 +1,6 @@
 /** Task 346: what a supply request is, how it reads, and what is typed into a new one. Pure. */
 import { formatQty } from '@/lib/pos/kitchen-utils';
+import { parseDelivery, type Delivery } from '@/lib/pos/delivery-utils';
 
 export type SupplyStatus = 'waiting' | 'sent' | 'declined' | 'cancelled';
 export type SupplyItem = { id: string; name: string; unit: string };
@@ -15,8 +16,41 @@ export type SupplyRequest = {
   closedBy: string | null;
   closedAt: string | null;
   lines: SupplyLine[];
+  /** Task 351: what went for it, and what arrived once checked. */
+  delivery?: Delivery | null;
 };
 export type SupplyList = { waiting: SupplyRequest[]; closed: SupplyRequest[] };
+
+/** What the Send slip starts with when it answers a request (task 350). */
+export type SendFromRequest = {
+  /** The kitchen's branch of the same name as the one asking, or null for the kitchen to choose. */
+  partyId: string | null;
+  lines: Record<string, { qty: number; price: number | null }>;
+  order: string[];
+  asked: Record<string, number>;
+  /** Names asked for that the kitchen no longer has as items. */
+  missing: string[];
+};
+
+const sameName = (name: string): string => name.trim().toLowerCase();
+
+/** Quantities as asked (owner's choice), each at the item's set price. */
+export function sendFromRequest(
+  request: Pick<SupplyRequest, 'outletName' | 'lines'>,
+  items: ReadonlyMap<string, { sell_price: number | null; is_active: boolean }>,
+  parties: readonly { id: string; kind: string; name: string; is_active: boolean }[],
+): SendFromRequest {
+  const matches = parties.filter((p) => p.kind === 'branch' && p.is_active && sameName(p.name) === sameName(request.outletName));
+  const from: SendFromRequest = { partyId: matches.length === 1 ? matches[0]?.id ?? null : null, lines: {}, order: [], asked: {}, missing: [] };
+  for (const line of request.lines) {
+    const item = items.get(line.itemId);
+    if (!item || !item.is_active) { from.missing.push(line.name); continue; }
+    from.lines[line.itemId] = { qty: line.qty, price: item.sell_price };
+    from.asked[line.itemId] = line.qty;
+    from.order.push(line.itemId);
+  }
+  return from;
+}
 
 export const SUPPLY_STATUS_LABELS: Readonly<Record<SupplyStatus, string>> = { waiting: 'Waiting', sent: 'Sent', declined: 'Declined', cancelled: 'Cancelled' };
 
@@ -40,6 +74,7 @@ export function parseSupplyRequest(v: unknown): SupplyRequest {
     id: text(r.id), outletId: text(r.outlet_id), outletName: optional(r.outlet_name) ?? 'Branch', status: status as SupplyStatus,
     note: optional(r.note), requestedBy: text(r.requested_by), createdAt: text(r.created_at), closedBy: optional(r.closed_by), closedAt: optional(r.closed_at),
     lines: list(r.lines).map((row) => { const l = object(row); return { itemId: text(l.item_id), name: text(l.name), unit: text(l.unit), qty: quantity(l.qty) }; }),
+    delivery: r.delivery === null || r.delivery === undefined ? null : parseDelivery(r.delivery),
   };
 }
 

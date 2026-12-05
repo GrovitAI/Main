@@ -36,6 +36,8 @@ export type KitchenMonthCloseTotals = {
   carriedPurchases: number;
   expenses: number;
   expensesLater: number;
+  /** Task 352: what branches owe towards these expenses, already taken off them. */
+  shared: number;
   received: number;
   paidVendors: number;
   cashIn: number;

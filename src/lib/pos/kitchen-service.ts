@@ -167,6 +167,7 @@ function mapEntry(row: Record<string, unknown>): KitchenEntry {
     voided_by: toStringOrNull(row.voided_by),
     void_reason: toStringOrNull(row.void_reason),
     replaces_id: toStringOrNull(row.replaces_id),
+    share_of: toStringOrNull(row.share_of),
     particular_id: toStringOrNull(row.particular_id),
     category_id: toStringOrNull(row.category_id),
     subcategory: toStringOrNull(row.subcategory),
@@ -426,10 +427,11 @@ export async function fetchKitchenAllocations(paymentId: string): Promise<Servic
 export async function fetchKitchenEntries(filter: KitchenEntryFilter = {}): Promise<ServiceResult<KitchenEntry[]>> {
   try {
     const { tenant_id, branch_id } = scope();
+    let columns = `share_of, ${ENTRY_COLUMNS}`;
     const page = (start: number, end: number) => {
       let query = supabase
         .from('kitchen_entries')
-        .select(ENTRY_COLUMNS)
+        .select(columns)
         .eq('tenant_id', tenant_id)
         .eq('branch_id', branch_id)
         .order('entry_date', { ascending: false })
@@ -445,7 +447,12 @@ export async function fetchKitchenEntries(filter: KitchenEntryFilter = {}): Prom
       if (!filter.includeVoided) query = query.is('voided_at', null);
       return query;
     };
-    const { data, error } = await readEveryRow<unknown>(page, filter.limit);
+    let { data, error } = await readEveryRow<unknown>(page, filter.limit);
+    // Before migration 20261208100000 there are no shares; the entries still load.
+    if (data === null && isRecord(error) && error.code === '42703') {
+      columns = ENTRY_COLUMNS;
+      ({ data, error } = await readEveryRow<unknown>(page, filter.limit));
+    }
     if (data === null) return { data: null, error: explain(error, 'Unable to load the entries.') };
     return { data: uniqueById(data.filter(isRecord).map(mapEntry)), error: null };
   } catch (err) {
@@ -552,6 +559,7 @@ function entryPayload(input: PostEntryInput): Record<string, unknown> {
         payload.party_id = input.party_id ?? null;
         payload.mode = null;
       }
+      if (input.shares) payload.shares = input.shares.map((s) => ({ party_id: s.party_id, amount_paise: toPaise(s.amount) }));
       if (input.spend) {
         // Task 279: the database files it under the category; the particular is the entry's note.
         const d = input.spend;
@@ -591,6 +599,22 @@ export async function postKitchenEntry(input: PostEntryInput, lockReason: string
 }
 
 /**
+ * Task 350: records a send that answers a branch's request and marks that request sent, in one
+ * step in the database, so neither happens without the other and it cannot be sent twice.
+ */
+export async function postKitchenSupplySend(requestId: string, input: Extract<PostEntryInput, { type: 'sent' }>, lockReason: string | null = null): Promise<ServiceResult<KitchenEntry>> {
+  try {
+    const { data, error } = await supabase.rpc('kitchen_supply_send', { p_request_id: requestId, p: withLockReason(entryPayload(input), lockReason) });
+    if (error && error.message.includes('SUPPLY_CLOSED')) return { data: null, error: 'This request has already been answered. Check History before sending it again.' };
+    if (error && error.message.includes('SUPPLY_NOT_ALLOWED')) return { data: null, error: 'Your login cannot do this.' };
+    if (error || !isRecord(data)) return { data: null, error: explain(error, 'Unable to save the send.') };
+    return { data: mapEntry({ ...data, lines: [] }), error: null };
+  } catch (err) {
+    return { data: null, error: explain(err, 'Unable to save the send.') };
+  }
+}
+
+/**
  * Corrects an entry. The database voids the old one with the reason "Edited"
  * and posts this one in its place in a single transaction; payments that
  * covered the old buy or send carry over to the new one as far as its amount
@@ -603,6 +627,20 @@ export async function editKitchenEntry(id: string, input: PostEntryInput, lockRe
     return { data: mapEntry({ ...data, lines: [] }), error: null };
   } catch (err) {
     return { data: null, error: explain(err, 'Unable to save the changes.') };
+  }
+}
+
+/**
+ * Task 352: an expense and what branches owe towards it, saved together. `replaces` corrects an
+ * earlier one: its shares are redone, or removed when none are given.
+ */
+export async function saveKitchenSplit(input: Extract<PostEntryInput, { type: 'spent' }>, replaces: string | null, lockReason: string | null = null): Promise<ServiceResult<KitchenEntry>> {
+  try {
+    const { data, error } = await supabase.rpc('kitchen_spent_split', { p: withLockReason(entryPayload(input), lockReason), p_replaces: replaces });
+    if (error || !isRecord(data)) return { data: null, error: explain(error, 'Unable to save the expense.') };
+    return { data: mapEntry({ ...data, lines: [] }), error: null };
+  } catch (err) {
+    return { data: null, error: explain(err, 'Unable to save the expense.') };
   }
 }
 

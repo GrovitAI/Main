@@ -79,7 +79,7 @@ export function parseKitchenMonthClose(value: unknown): KitchenMonthClose {
     totals: {
       sales: rupees(t.sales_paise), carriedSales: rupees(t.carried_sales_paise),
       purchases: rupees(t.purchases_paise), carriedPurchases: rupees(t.carried_purchases_paise),
-      expenses: rupees(t.expenses_paise), expensesLater: rupees(t.expenses_later_paise),
+      expenses: rupees(t.expenses_paise), expensesLater: rupees(t.expenses_later_paise), shared: rupees(t.shared_paise ?? 0),
       received: rupees(t.received_paise), paidVendors: rupees(t.paid_vendors_paise),
       cashIn: rupees(t.cash_in_paise), cashOut: rupees(t.cash_out_paise), bankIn: rupees(t.bank_in_paise), bankOut: rupees(t.bank_out_paise),
       movedToBank: rupees(t.moved_to_bank_paise), movedToCash: rupees(t.moved_to_cash_paise),

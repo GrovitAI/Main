@@ -41,7 +41,8 @@ function describe(e: KitchenEntry, kind: KitchenPartyKind, itemsById: ReadonlyMa
     case 'paid': return { title: kind === 'branch' ? 'Payment received' : 'Payment', detail: modeLabel(e.mode) };
     // An expense by particular keeps its name in the note (task 279).
     case 'spent': return { title: (e.particular_id ? e.note : null) ?? e.category ?? 'Expense', detail: e.qty !== null && e.qty_unit ? formatQty(e.qty, e.qty_unit) : '' };
-    case 'carried': return { title: 'Pending from earlier', detail: '' };
+    // Task 352: a share says which expense it is part of; the app wrote that note itself.
+    case 'carried': return { title: e.share_of ? e.note ?? 'Share of an expense' : 'Pending from earlier', detail: '' };
     default: return { title: 'Entry', detail: items };
   }
 }
