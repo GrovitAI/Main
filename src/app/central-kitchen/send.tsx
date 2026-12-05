@@ -172,6 +172,7 @@ export default function SendScreen() {
     backToKitchen();
   };
 
+  const held = useMemo(() => (editing ? Object.fromEntries(editing.lines.map((l) => [l.item_id, l.qty])) : undefined), [editing]);
   const activeItem = active ? data.itemsById.get(active.itemId) ?? null : null;
   const activeLine = active ? lines[active.itemId] ?? null : null;
   const pad = activeItem && activeLine && active ? (
@@ -219,7 +220,7 @@ export default function SendScreen() {
       </View>
       {onSlip > 0 ? (
         <Field label={`On this slip · ${onSlip}`}>
-          <SlipLines items={data.itemsById} lines={lines} order={order} onChange={draft.change} onType={draft.update} showAmounts={showAmounts} asked={asked}
+          <SlipLines items={data.itemsById} lines={lines} order={order} onChange={draft.change} onType={draft.update} showAmounts={showAmounts} asked={asked} held={held}
             typedRate={!phone} focusItemId={draft.lastAdded} onRate={(itemId) => { Keyboard.dismiss(); draft.setActive({ itemId, field: 'rate' }); }} />
         </Field>
       ) : null}

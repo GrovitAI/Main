@@ -8,11 +8,14 @@ import { colors } from '@/lib/pos/brand';
 import { confirmAction } from '@/lib/pos/dialogs';
 import { matchesSearch } from '@/lib/pos/kitchen-utils';
 import { useUIContext } from '@/lib/pos/ui-context';
-import { cancelSupplyRequest, fetchMySupplyRequests, fetchSupplyItems, saveSupplyRequest } from '@/lib/pos/supply-service';
+import { cancelSupplyRequest, fetchMyDeliveries, fetchMySupplyRequests, fetchSupplyItems, saveSupplyRequest } from '@/lib/pos/supply-service';
+import { deliverySummary, sentLines, type Delivery } from '@/lib/pos/delivery-utils';
 import { supplyCount, supplyLines, supplySummary, supplyTime, typedQuantity, type SupplyItem, type SupplyRequest } from '@/lib/pos/supply-utils';
 import { NoteRow } from '@/components/kitchen/EntryRows';
 import { Card, Empty, KHeader, KScreen, LinkButton, Notice, PrimaryButton, SearchBox, SettingsGroup, SkeletonRows } from '@/components/kitchen/ui';
-import { SupplyRequestRow, SupplyRequestSheet } from './SupplyRequestSheet';
+import { DeliveryCheck } from './DeliveryCheck';
+import { DeliverySheet } from './DeliverySheet';
+import { ListHeading, SupplyRequestSheet, SupplyRow, deliveryPill, requestPill } from './SupplyRequestSheet';
 
 /** What is being typed: a new request, or a change to one still waiting. `key` makes a retry save once. */
 type Draft = { id: string | null; key: string; typed: Record<string, string>; note: string; start: string };
@@ -25,7 +28,24 @@ const draftOf = (request: SupplyRequest | null): Draft => {
   return { id: request?.id ?? null, key: newKey(), typed, note, start: stamp(typed, note) };
 };
 
-/** Task 346: a branch asks the Central Kitchen for what it needs, and sees what became of each request. */
+type Item =
+  | { kind: 'heading'; key: string; label: string }
+  | { kind: 'request'; key: string; request: SupplyRequest; first: boolean; last: boolean }
+  | { kind: 'delivery'; key: string; delivery: Delivery; first: boolean; last: boolean };
+
+const deliveryRows = (label: string, list: readonly Delivery[]): Item[] => (list.length === 0 ? [] : [
+  { kind: 'heading', key: label, label },
+  ...list.map((delivery, i): Item => ({ kind: 'delivery', key: delivery.entryId, delivery, first: i === 0, last: i === list.length - 1 })),
+]);
+const requestRows = (label: string, list: readonly SupplyRequest[]): Item[] => (list.length === 0 ? [] : [
+  { kind: 'heading', key: label, label },
+  ...list.map((request, i): Item => ({ kind: 'request', key: request.id, request, first: i === 0, last: i === list.length - 1 })),
+]);
+
+/**
+ * Task 346: a branch asks the Central Kitchen for what it needs, and sees what became of each request.
+ * Task 351: what the kitchen has sent is listed first to be checked.
+ */
 export function SupplyScreen() {
   const [requests, setRequests] = useState<SupplyRequest[] | null>(null);
   const [items, setItems] = useState<SupplyItem[] | null>(null);
@@ -35,11 +55,14 @@ export function SupplyScreen() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const [deliveries, setDeliveries] = useState<Delivery[]>([]);
+  const [checking, setChecking] = useState<Delivery | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const live = useRef(true);
 
   // The tab bar floats over the page: it steps aside while a request is typed, so Send is never under it.
   const { setTabBarHidden } = useUIContext();
-  const typing = draft !== null;
+  const typing = draft !== null || checking !== null;
   useEffect(() => {
     setTabBarHidden(typing);
     return () => setTabBarHidden(false);
@@ -47,10 +70,11 @@ export function SupplyScreen() {
 
   const load = useCallback(async (): Promise<void> => {
     setError(null);
-    const res = await fetchMySupplyRequests();
+    const [res, sent] = await Promise.all([fetchMySupplyRequests(), fetchMyDeliveries()]);
     if (!live.current) return;
-    if (res.error) setError(res.error);
+    if (res.error ?? sent.error) setError(res.error ?? sent.error);
     if (res.data) setRequests(res.data);
+    if (sent.data) setDeliveries(sent.data);
   }, []);
   // Looked at again each time the tab is shown: the kitchen may have answered.
   useFocusEffect(useCallback(() => { live.current = true; void load(); return () => { live.current = false; }; }, [load]));
@@ -101,6 +125,29 @@ export function SupplyScreen() {
 
   const shown = useMemo(() => (items ?? []).filter((item) => matchesSearch(query, item.name)), [items, query]);
   const viewing = openId ? requests?.find((r) => r.id === openId) ?? null : null;
+  const delivered = viewingId ? deliveries.find((d) => d.entryId === viewingId) ?? null : null;
+  const rows = useMemo((): Item[] => {
+    const unchecked = deliveries.filter((d) => d.status === 'unchecked');
+    return [
+      ...deliveryRows(`To check · ${unchecked.length}`, unchecked),
+      ...requestRows('Requests', requests ?? []),
+      ...deliveryRows('Deliveries', deliveries.filter((d) => d.status !== 'unchecked')),
+    ];
+  }, [requests, deliveries]);
+
+  const check = (delivery: Delivery): void => {
+    setViewingId(null);
+    setMessage(null);
+    setError(null);
+    setChecking(delivery);
+  };
+  const checked = (saved: Delivery): void => {
+    setChecking(null);
+    setMessage(saved.status === 'matched' ? 'Recorded as received' : 'Sent to the kitchen to approve');
+    void load();
+  };
+
+  if (checking) return <DeliveryCheck delivery={checking} onClose={() => setChecking(null)} onSaved={checked} />;
 
   if (draft) {
     const reason = lines.length === 0 ? 'Add a quantity' : undefined;
@@ -153,26 +200,33 @@ export function SupplyScreen() {
   return (
     <KScreen scroll={false}>
       <View className="w-full max-w-[720px] flex-1 self-center">
-        <FlatList<SupplyRequest>
-          data={requests ?? []}
-          keyExtractor={(request) => request.id}
+        <FlatList<Item>
+          data={requests === null ? [] : rows}
+          keyExtractor={(item) => item.key}
           // Room for the tab bar floating over the end of the list.
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }}
           refreshing={false}
           onRefresh={() => void load()}
           ListHeaderComponent={
-            <View className="pb-3">
+            <View className="pb-1">
               <KHeader title="Supply" />
               <PrimaryButton label="New request" icon={Plus} onPress={() => open(null)} />
               {message ? <Text accessibilityRole="alert" className="pt-2.5 text-sm font-semibold text-text-secondary">{message}</Text> : null}
               {error ? <Notice text={error} action={<LinkButton label="Try again" onPress={() => void load()} />} /> : null}
             </View>
           }
-          ListEmptyComponent={requests === null ? (error ? null : <SkeletonRows count={4} height={62} label="Loading requests" />) : <Card><Empty title="No requests yet" body="What you ask the kitchen for will show here." /></Card>}
-          renderItem={({ item, index }) => (
-            <SupplyRequestRow first={index === 0} last={index === (requests?.length ?? 0) - 1} title={`${supplyCount(item.lines.length)} · ${supplyTime(item.createdAt)}`}
-              subtitle={supplySummary(item)} status={item.status} onPress={() => setOpenId(item.id)} />
-          )}
+          ListEmptyComponent={<View className="pt-2">{requests === null ? (error ? null : <SkeletonRows count={4} height={62} label="Loading requests" />) : <Card><Empty title="No requests yet" body="What you ask the kitchen for will show here." /></Card>}</View>}
+          renderItem={({ item }) => {
+            if (item.kind === 'heading') return <ListHeading label={item.label} />;
+            if (item.kind === 'request') {
+              return <SupplyRow first={item.first} last={item.last} title={`${supplyCount(item.request.lines.length)} · ${supplyTime(item.request.createdAt)}`}
+                subtitle={supplySummary(item.request)} pill={requestPill(item.request.status)} onPress={() => setOpenId(item.request.id)} />;
+            }
+            const { delivery } = item;
+            const open = delivery.status === 'unchecked';
+            return <SupplyRow first={item.first} last={item.last} title={`${supplyCount(sentLines(delivery).length)} · sent ${supplyTime(delivery.sentAt)}`}
+              subtitle={deliverySummary(delivery)} pill={open ? undefined : deliveryPill(delivery.status)} onPress={() => (open ? check(delivery) : setViewingId(delivery.entryId))} />;
+          }}
         />
       </View>
       <SupplyRequestSheet request={viewing} title="Your request" onClose={() => setOpenId(null)}>
@@ -185,6 +239,7 @@ export function SupplyScreen() {
           </View>
         ) : null}
       </SupplyRequestSheet>
+      <DeliverySheet delivery={delivered} onClose={() => setViewingId(null)} onChange={check} />
     </KScreen>
   );
 }

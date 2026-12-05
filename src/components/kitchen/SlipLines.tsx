@@ -49,12 +49,15 @@ function QtyBox({ it, qty, onChange, autoFocus }: { it: KitchenItem; qty: number
   );
 }
 
-const SlipRow = memo(function SlipRow({ it, line, first, showAmounts, typedRate, focusQty, asked, onType, onRate, onRemove }: {
-  it: KitchenItem; line: DraftLine; first: boolean; showAmounts: boolean; typedRate: boolean; focusQty: boolean; asked?: number;
+const SlipRow = memo(function SlipRow({ it, line, first, showAmounts, typedRate, focusQty, asked, held = 0, onType, onRate, onRemove }: {
+  it: KitchenItem; line: DraftLine; first: boolean; showAmounts: boolean; typedRate: boolean; focusQty: boolean; asked?: number; held?: number;
   onType: (itemId: string, line: DraftLine) => void; onRate: (itemId: string) => void; onRemove: (itemId: string) => void;
 }) {
   const noRate = line.price === null;
   const total = line.price === null || line.qty <= 0 ? null : lineTotal(line.qty, line.price);
+  // Task 351: a send being corrected has already taken its own quantity off the shelf.
+  const available = Math.round((it.stock + held) * 1000) / 1000;
+  const over = line.qty > 0 && line.qty > available;
   return (
     <View className={`flex-row items-center gap-2 py-2.5 pl-3.5 pr-1.5 ${first ? '' : 'border-t border-border-soft'}`}>
       <View className="min-w-0 flex-1">
@@ -77,7 +80,11 @@ const SlipRow = memo(function SlipRow({ it, line, first, showAmounts, typedRate,
           </View>
         ) : null}
         {asked === undefined ? null : <Text className="text-xs font-extrabold text-text-primary" numberOfLines={1}>Asked {formatQty(asked, it.unit)}</Text>}
-        <Text className="text-xs font-semibold text-text-secondary" numberOfLines={1}>{formatQty(it.stock, it.unit)} in stock</Text>
+        {over ? (
+          <Text accessibilityLiveRegion="polite" className="text-xs font-extrabold" style={{ color: semantic.warning }}>
+            {available > 0 ? `Only ${formatQty(available, it.unit)} in stock` : 'None in stock'}
+          </Text>
+        ) : <Text className="text-xs font-semibold text-text-secondary" numberOfLines={1}>{formatQty(available, it.unit)} in stock</Text>}
       </View>
       <QtyBox it={it} qty={line.qty} autoFocus={focusQty} onChange={(qty) => onType(it.id, { ...line, qty })} />
       <Pressable onPress={() => onRemove(it.id)} accessibilityRole="button" accessibilityLabel={`Remove ${it.name}`}
@@ -89,7 +96,7 @@ const SlipRow = memo(function SlipRow({ it, line, first, showAmounts, typedRate,
 });
 
 /** The lines on the slip, in the order they were added. */
-export function SlipLines({ items, lines, order, onChange, onType, onRate, showAmounts, typedRate, focusItemId, asked }: {
+export function SlipLines({ items, lines, order, onChange, onType, onRate, showAmounts, typedRate, focusItemId, asked, held }: {
   items: ReadonlyMap<string, KitchenItem>; lines: DraftLines; order: readonly string[];
   onChange: (lines: DraftLines, order: string[]) => void;
   onType: (itemId: string, line: DraftLine) => void;
@@ -102,6 +109,8 @@ export function SlipLines({ items, lines, order, onChange, onType, onRate, showA
   focusItemId: string | null;
   /** Task 350: what a branch asked for, shown on the lines that came from its request. */
   asked?: Readonly<Record<string, number>>;
+  /** Task 351: when correcting a send, what it already holds of each item. */
+  held?: Readonly<Record<string, number>>;
 }) {
   const shown = order.filter((id) => id in lines && items.has(id));
   const remove = (itemId: string) => {
@@ -118,7 +127,7 @@ export function SlipLines({ items, lines, order, onChange, onType, onRate, showA
         const it = items.get(id);
         const line = lines[id];
         if (!it || !line) return null;
-        return <SlipRow key={id} it={it} line={line} first={i === 0} showAmounts={showAmounts} typedRate={typedRate} focusQty={focusItemId === id} asked={asked?.[id]}
+        return <SlipRow key={id} it={it} line={line} first={i === 0} showAmounts={showAmounts} typedRate={typedRate} focusQty={focusItemId === id} asked={asked?.[id]} held={held?.[id]}
           onType={onType} onRate={onRate} onRemove={remove} />;
       })}
     </View>

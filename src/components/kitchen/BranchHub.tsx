@@ -13,7 +13,8 @@ import { branchActivity, branchNote, type DayAmount } from '@/lib/pos/kitchen-br
 import type { KitchenParty } from '@/lib/pos/kitchen-types';
 import { BranchMoves } from './BranchMoves';
 import { BranchRequests } from './BranchRequests';
-import { fetchKitchenSupply } from '@/lib/pos/supply-service';
+import { fetchDeliveryDifferences, fetchKitchenSupply } from '@/lib/pos/supply-service';
+import type { Delivery } from '@/lib/pos/delivery-utils';
 import type { SupplyList } from '@/lib/pos/supply-utils';
 import { InvoiceWorkspace } from './InvoiceWorkspace';
 import { ReportSelect } from './ReportSelect';
@@ -50,13 +51,20 @@ export function BranchHub() {
   // Task 346: what the branches have asked for, looked at each time the page is shown.
   const [supply, setSupply] = useState<SupplyList | null>(null);
   const [supplyFailed, setSupplyFailed] = useState<string | null>(null);
+  const [differences, setDifferences] = useState<Delivery[]>([]);
   const loadSupply = useCallback(async (): Promise<void> => {
-    const res = await fetchKitchenSupply();
+    const [res, differ] = await Promise.all([fetchKitchenSupply(), fetchDeliveryDifferences()]);
     if (res.data) setSupply(res.data);
-    setSupplyFailed(res.error);
+    if (differ.data) setDifferences(differ.data);
+    setSupplyFailed(res.error ?? differ.error);
   }, []);
   useFocusEffect(useCallback(() => { void loadSupply(); }, [loadSupply]));
   const waiting = supply?.waiting.length ?? 0;
+  // Everything from the branches that needs the kitchen, said in one line on the Branches tab.
+  const needs = [
+    differences.length > 0 ? `${differences.length} ${differences.length === 1 ? 'difference' : 'differences'} to approve` : null,
+    waiting > 0 ? `${waiting} ${waiting === 1 ? 'request' : 'requests'} to send` : null,
+  ].filter(Boolean).join(' · ');
 
   const mayInvoices = can('invoices.create') || can('invoices.receive') || can('invoices.cancel');
   const tabs: { value: HubTab; label: string }[] = [
@@ -110,7 +118,7 @@ export function BranchHub() {
   );
 
   if (tab === 'invoices' && mayInvoices) return <InvoiceWorkspace listHeader={header} />;
-  if (tab === 'requests') return <BranchRequests header={header} list={supply} error={supplyFailed} onReload={loadSupply} />;
+  if (tab === 'requests') return <BranchRequests header={header} list={supply} differences={differences} error={supplyFailed} onReload={loadSupply} onDecided={() => void data.refresh()} />;
   if (tab === 'sent' || tab === 'received') return <BranchMoves key={tab} type={tab} header={header} wide={wide} />;
 
   const lastText = (day: DayAmount | null | undefined): string => day
@@ -121,10 +129,10 @@ export function BranchHub() {
     <View>
       {header}
       {data.error ? <Notice text={data.error} /> : null}
-      {waiting > 0 ? (
-        <Pressable onPress={() => setTab('requests')} accessibilityRole="button" accessibilityLabel={`${waiting} supply ${waiting === 1 ? 'request' : 'requests'} waiting`}
+      {needs ? (
+        <Pressable onPress={() => setTab('requests')} accessibilityRole="button" accessibilityLabel={needs}
           className="mt-2.5 min-h-11 flex-row items-center justify-between gap-3 rounded-xl px-3.5 active:opacity-70 web:focus-visible:border web:focus-visible:border-primary" style={{ backgroundColor: semantic.warningSoft }}>
-          <Text className="text-sm font-extrabold" style={{ color: semantic.warning }}>{waiting} {waiting === 1 ? 'request' : 'requests'} waiting</Text>
+          <Text className="min-w-0 flex-1 text-sm font-extrabold" style={{ color: semantic.warning }}>{needs}</Text>
           <ChevronRight size={18} color={semantic.warning} />
         </Pressable>
       ) : null}

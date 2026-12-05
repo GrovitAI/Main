@@ -36,3 +36,5 @@
 # Task 348 (20261204110000_kitchen_drawings_overdraw.sql) was run on production by the owner on 2026-12-04.
 # Task 350 (send from a supply request), applied to staging 2026-12-05.
 20261206100000_kitchen_supply_send.sql
+# Task 351 (delivery check; run after the file above), applied to staging 2026-12-05.
+20261207100000_kitchen_delivery_check.sql

@@ -1,5 +1,6 @@
 /** Task 346: what a supply request is, how it reads, and what is typed into a new one. Pure. */
 import { formatQty } from '@/lib/pos/kitchen-utils';
+import { parseDelivery, type Delivery } from '@/lib/pos/delivery-utils';
 
 export type SupplyStatus = 'waiting' | 'sent' | 'declined' | 'cancelled';
 export type SupplyItem = { id: string; name: string; unit: string };
@@ -15,6 +16,8 @@ export type SupplyRequest = {
   closedBy: string | null;
   closedAt: string | null;
   lines: SupplyLine[];
+  /** Task 351: what went for it, and what arrived once checked. */
+  delivery?: Delivery | null;
 };
 export type SupplyList = { waiting: SupplyRequest[]; closed: SupplyRequest[] };
 
@@ -71,6 +74,7 @@ export function parseSupplyRequest(v: unknown): SupplyRequest {
     id: text(r.id), outletId: text(r.outlet_id), outletName: optional(r.outlet_name) ?? 'Branch', status: status as SupplyStatus,
     note: optional(r.note), requestedBy: text(r.requested_by), createdAt: text(r.created_at), closedBy: optional(r.closed_by), closedAt: optional(r.closed_at),
     lines: list(r.lines).map((row) => { const l = object(row); return { itemId: text(l.item_id), name: text(l.name), unit: text(l.unit), qty: quantity(l.qty) }; }),
+    delivery: r.delivery === null || r.delivery === undefined ? null : parseDelivery(r.delivery),
   };
 }
 
