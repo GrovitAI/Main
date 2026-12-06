@@ -238,6 +238,12 @@ export function SupplyScreen() {
             </Pressable>
           </View>
         ) : null}
+        {/* Task 355: what arrived is checked from the request that brought it, not only from the list. */}
+        {viewing?.status === 'sent' && viewing.delivery && (viewing.delivery.status === 'unchecked' || viewing.delivery.status === 'matched' || viewing.delivery.status === 'waiting') ? (
+          <View className="mt-3">
+            <PrimaryButton label={viewing.delivery.status === 'unchecked' ? 'Check what arrived' : 'Change what arrived'} onPress={() => { const delivery = viewing.delivery; setOpenId(null); if (delivery) check(delivery); }} />
+          </View>
+        ) : null}
       </SupplyRequestSheet>
       <DeliverySheet delivery={delivered} onClose={() => setViewingId(null)} onChange={check} />
     </KScreen>
