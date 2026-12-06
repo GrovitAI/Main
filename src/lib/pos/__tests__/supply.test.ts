@@ -1,4 +1,4 @@
-import { parseSupplyList, parseSupplyRequest, sendFromRequest, supplyLines, supplySummary, supplyTime, typedQuantity } from '@/lib/pos/supply-utils';
+import { anyShort, fitToStock, parseSupplyList, parseSupplyRequest, sendFromRequest, supplyLines, supplySummary, supplyTime, typedQuantity } from '@/lib/pos/supply-utils';
 
 const row = {
   id: 'r1', outlet_id: 'b1', outlet_name: 'Velachery', status: 'waiting', note: null, requested_by: 'Asha',
@@ -43,5 +43,17 @@ describe('supply requests', () => {
 
   it('sends only the boxes with something in them', () => {
     expect(supplyLines({ a: '2', b: '', c: '0', d: '.', e: '0.25' })).toEqual([{ itemId: 'a', qty: 2 }, { itemId: 'e', qty: 0.25 }]);
+  });
+
+  it('fits the slip to what the kitchen has, and back to what was asked (task 356)', () => {
+    const items = new Map([['cream', { stock: 3.5, unit: 'kg' }], ['base', { stock: 12.9, unit: 'pcs' }], ['sauce', { stock: -2, unit: 'kg' }], ['rice', { stock: 40, unit: 'kg' }]]);
+    const asked = { cream: 5, base: 40, sauce: 1, rice: 6 };
+    const lines = { cream: { qty: 5, price: 1 }, base: { qty: 40, price: 1 }, sauce: { qty: 1, price: 1 }, rice: { qty: 6, price: 1 }, extra: { qty: 2, price: 1 } };
+    expect(anyShort(asked, items)).toBe(true);
+    expect(anyShort({ rice: 6 }, items)).toBe(false);
+    const fit = fitToStock(lines, asked, items, true);
+    expect(Object.fromEntries(Object.entries(fit).map(([id, l]) => [id, l.qty]))).toEqual({ cream: 3.5, base: 12, sauce: 0, rice: 6, extra: 2 });
+    expect(fitToStock(fit, asked, items, false)).toEqual(lines);
+    expect(fitToStock({ base: lines.base }, asked, items, true)).toEqual({ base: { qty: 12, price: 1 } });
   });
 });
