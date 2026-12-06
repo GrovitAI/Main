@@ -7,7 +7,7 @@ import { useLeaveGuard, useTypedChanges } from '@/lib/pos/use-leave-guard';
 import { MessageCircle } from 'lucide-react-native';
 import { editKitchenEntry, postKitchenEntry, postKitchenSupplySend, kitchenBranch, saveKitchenItem } from '@/lib/pos/kitchen-service';
 import { fetchKitchenSupply } from '@/lib/pos/supply-service';
-import { sendFromRequest, supplyTime, type SupplyRequest } from '@/lib/pos/supply-utils';
+import { anyShort, fitToStock, sendFromRequest, supplyTime, type SupplyRequest } from '@/lib/pos/supply-utils';
 import { useKitchenAccess, useKitchenData, useKitchenStore } from '@/lib/pos/use-kitchen-store';
 import { formatDayLabel, formatMoney, formatQty, linesTotal, localDateKey, oftenSent, slipText, whatsappUrl, partyBalanceOf } from '@/lib/pos/kitchen-utils';
 import type { KitchenEntry, KitchenEntryType, PostEntryInput } from '@/lib/pos/kitchen-types';
@@ -61,6 +61,8 @@ export default function SendScreen() {
   const [asked, setAsked] = useState<Record<string, number>>({});
   const [missingNames, setMissingNames] = useState<string[]>([]);
   const [matched, setMatched] = useState(false);
+  // Task 356: the quantities are at what the kitchen has, not what was asked.
+  const [fitted, setFitted] = useState(false);
 
   // Answering a request: the slip starts from it, once the kitchen's items and branches are here.
   useEffect(() => {
@@ -210,6 +212,12 @@ export default function SendScreen() {
     <View className="mb-2.5">
       <Notice tone="neutral" text={`${request.outletName} asked on ${supplyTime(request.createdAt)}${request.note ? `: ${request.note}` : ''}`} />
       {missingNames.length > 0 ? <Notice text={`No longer an item, so not on the slip: ${missingNames.join(', ')}`} /> : null}
+      {fitted || anyShort(asked, data.itemsById) ? (
+        <View className="items-start">
+          <LinkButton label={fitted ? 'Back to what was asked' : 'Send only what’s in stock'}
+            onPress={() => { draft.reset(fitToStock(lines, asked, data.itemsById, !fitted), [...order]); setFitted(!fitted); }} />
+        </View>
+      ) : null}
     </View>
   ) : null;
   const onSlip = order.filter((id) => id in lines).length;

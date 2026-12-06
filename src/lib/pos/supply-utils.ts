@@ -52,6 +52,29 @@ export function sendFromRequest(
   return from;
 }
 
+type StockOf = ReadonlyMap<string, { stock: number; unit: string }>;
+
+/** Whether the kitchen has less of any asked item than was asked. */
+export const anyShort = (asked: Readonly<Record<string, number>>, items: StockOf): boolean =>
+  Object.entries(asked).some(([id, qty]) => { const item = items.get(id); return item !== undefined && item.stock < qty; });
+
+/**
+ * Task 356: the slip's lines from the request at the kitchen's stock (fit) or as asked (not fit).
+ * No more than the shelf holds, nothing when it is empty, whole pieces for pieces; lines the kitchen
+ * added itself, or took off, are left alone.
+ */
+export function fitToStock<L extends { qty: number }>(lines: Readonly<Record<string, L>>, asked: Readonly<Record<string, number>>, items: StockOf, fit: boolean): Record<string, L> {
+  const next: Record<string, L> = { ...lines };
+  for (const [id, wanted] of Object.entries(asked)) {
+    const line = lines[id];
+    const item = items.get(id);
+    if (!line || !item) continue;
+    const held = Math.max(0, Math.min(wanted, item.stock));
+    next[id] = { ...line, qty: !fit ? wanted : item.unit === 'pcs' ? Math.floor(held) : Math.round(held * 1000) / 1000 };
+  }
+  return next;
+}
+
 export const SUPPLY_STATUS_LABELS: Readonly<Record<SupplyStatus, string>> = { waiting: 'Waiting', sent: 'Sent', declined: 'Declined', cancelled: 'Cancelled' };
 
 const object = (v: unknown): Record<string, unknown> => {

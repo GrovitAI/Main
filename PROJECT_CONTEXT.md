@@ -331,6 +331,7 @@ Will be replaced by auth session after Task 7.
 ✅ Task 353 (2026-12-05): search in kitchen Analytics. On Purchases, a name lists everything of it in the chosen dates, whether bought (item by item) or spent (by particular), with the total amount and quantities and how many had no quantity; on Sales, what was sent by item or branch. It reads every entry of the dates (no cap, no database change). "Categories and particulars" is now under the search box and in the phone More menu. No SQL.
 ✅ Task 354 (2026-12-05): Split with branches divides equally (owner request). Tick the branches and each takes an equal part of the bill to the paisa; a typed amount stays and the others share what is left (the kitchen keeps the rest only when the amounts say so); "Split equally" undoes typed amounts; an equal split follows the bill if the amount changes. No SQL.
 ✅ Task 355 (2026-12-06): the owner could not find where a branch changes what arrived. A sent request on the branch Supply tab now has "Check what arrived" (or "Change what arrived" once checked) beside what was asked and sent; the list under "To check" stays. No SQL.
+✅ Task 356 (2026-12-06): Send from a request has "Send only what’s in stock" (owner request): each asked line drops to what the kitchen holds (whole pieces for pieces, nothing for an empty shelf), "Back to what was asked" restores it; lines the kitchen added are left alone. It shows only when something is short. No SQL.
 
 ⬜ Task 10: Auth (Supabase email + Google login)
 ⬜ Task 11: Settings screen (role-based content)
