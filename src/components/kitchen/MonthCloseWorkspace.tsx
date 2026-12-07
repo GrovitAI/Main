@@ -274,6 +274,7 @@ export function MonthCloseWorkspace() {
     <KScreen wide refreshing={loading && data !== null} onRefresh={phone ? () => setRefresh((n) => n + 1) : undefined}>
       <KHeader title="Month close" subtitle={kitchenRangeLabel(range)} onBack={backToKitchen} />
       {controls}
+      {showAmounts ? <View className="items-start"><LinkButton label="Closing profit" onPress={() => router.push({ pathname: '/central-kitchen/closing-profit', params: { from: range.startDate, to: range.endDate } } as never)} /></View> : null}
       {error ? <Notice text={error} action={<LinkButton label="Retry" onPress={() => setRefresh((n) => n + 1)} />} /> : null}
       {exportError ? <Notice text={exportError} /> : null}
       {loading && !data ? <View className="mt-3"><SkeletonRows count={4} height={86} label="Loading the month close" /></View> : null}
