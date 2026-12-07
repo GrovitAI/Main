@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Text } from '@/components/ui/Typography';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CalendarCheck, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, RefreshCw, Settings2, Package, ShoppingBasket, Receipt, MoreHorizontal, X } from 'lucide-react-native';
+import { CalendarCheck, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, RefreshCw, Settings2, Package, ShoppingBasket, Receipt, MoreHorizontal, TrendingUp, X } from 'lucide-react-native';
 import { colors, semantic } from '@/lib/pos/brand';
 import { getTenantContext } from '@/lib/pos/tenant-context';
 import { useSessionStore } from '@/lib/pos/use-session-store';
@@ -310,6 +310,8 @@ export function AnalyticsWorkspace() {
     : (desktop || activeFilters || rowDetail ? 'Filtered total ' : 'Report total ') + money(report.filtered_paise) : null;
   const reportActions = [
     { id: 'close', label: 'Month close', Icon: CalendarCheck, disabled: false, action: openMonthClose },
+    // Task 357: the month's profit in the owner's layout.
+    ...(kitchenAccess.showAmounts ? [{ id: 'profit', label: 'Closing profit', Icon: TrendingUp, disabled: false, action: () => router.push({ pathname: '/central-kitchen/closing-profit', params: { from: dateRange.startDate, to: dateRange.endDate } } as never) }] : []),
     ...(kind === 'sales' && mayInvoices ? [{ id: 'invoices', label: 'Branch invoices', Icon: Receipt, disabled: false, action: () => router.push({ pathname: '/central-kitchen/invoices', params: { start: dateRange.startDate, end: dateRange.endDate, ...(partyId ? { party: partyId } : {}) } } as never) }] : []),
     ...(mayExport && Platform.OS === 'web' ? [{ id: 'export-xlsx', label: exporting ? 'Exporting report…' : 'Export Excel', Icon: FileSpreadsheet, disabled: loading || exporting || !report?.total_rows, action: () => void exportReport('xlsx') }] : []),
     ...(mayExport ? [{ id: 'export', label: exporting ? 'Exporting report…' : Platform.OS === 'web' ? 'Export CSV' : 'Share report', Icon: Download, disabled: loading || exporting || !report?.total_rows, action: () => void exportReport('csv') }] : []),
