@@ -54,7 +54,7 @@ function useTabAllowed(): (name: string) => boolean {
   };
 }
 
-const leLabanLogo: ImageSourcePropType = require('@/../assets/images/le-leban-logo.png');
+const leLabanLogo: ImageSourcePropType = require('@/../assets/images/le-leban-logo.jpg');
 type RailWebStyle = ViewStyle & { transition?: string };
 
 /**

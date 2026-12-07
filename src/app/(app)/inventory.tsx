@@ -151,7 +151,7 @@ const CustomPressable = Pressable as React.ComponentType<
 // ─── LOGO ASSET LOAD ─────────────────────────────────────────────────────────
 
  
-const leLabanLogo = require('@/../assets/images/le-leban-logo.png') as number;
+const leLabanLogo = require('@/../assets/images/le-leban-logo.jpg') as number;
 
 // ─── TABS DEFINITION ─────────────────────────────────────────────────────────
 

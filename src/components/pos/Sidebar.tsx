@@ -54,7 +54,7 @@ type WebImageStyle = ImageStyle & { transition?: string };
 const COLLAPSED_W = 52;
 const EXPANDED_W = 180;
 
-const leLabanLogo: ImageSourcePropType = require('@/../assets/images/le-leban-logo.png');
+const leLabanLogo: ImageSourcePropType = require('@/../assets/images/le-leban-logo.jpg');
 
 const NOWRAP: WebTextStyle = Platform.OS === 'web' ? { whiteSpace: 'nowrap' } : {};
 

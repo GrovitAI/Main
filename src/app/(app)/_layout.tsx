@@ -580,7 +580,7 @@ export default function AppTabLayout() {
 // Static info bar for owners/admins showing tenant context.
 // Branch context is set at login and never changes while logged in.
 
-const headerLogo = require('@/../assets/images/le-leban-logo.png') as number;
+const headerLogo = require('@/../assets/images/le-leban-logo.jpg') as number;
 
 function GlobalHeader({ session }: { session: PosSession | null }) {
   // Hooks must run on every render: resolve insets before any early return.

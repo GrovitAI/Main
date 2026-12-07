@@ -1,5 +1,5 @@
 /**
- * Task 287: the Le Laban badge for printed invoices, cut from assets/images/le-leban-logo.png with
+ * Task 287: the Le Laban badge for printed invoices, cut from assets/images/le-leban-logo.jpg with
  * the square blue around it made clear, so it sits on white paper. Inline, so the web print frame
  * and a phone's PDF both have it without loading a file.
  */

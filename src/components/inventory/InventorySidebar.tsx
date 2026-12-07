@@ -26,7 +26,7 @@ import { colors } from '@/lib/pos/brand';
 import type { InventoryTabName } from './inventory-types';
 
  
-export const leLabanLogo = require('@/../assets/images/le-leban-logo.png') as number;
+export const leLabanLogo = require('@/../assets/images/le-leban-logo.jpg') as number;
 
 // Sidebar gradient / accent colours have no brand token yet (see report).
 export const SIDEBAR_GRADIENT = ['#0251b8', '#013b8c', '#012f70'] as const;
