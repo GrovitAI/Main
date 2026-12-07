@@ -10,10 +10,10 @@ import { semantic } from '@/lib/pos/brand';
 import { formatQty } from '@/lib/pos/kitchen-utils';
 import { differenceText } from '@/lib/pos/delivery-utils';
 
-export type QtyColumn = 'asked' | 'sent' | 'received';
-export type QtyRow = { itemId: string; name: string; unit: string; asked?: number | null; sent?: number | null; received?: number | null };
+export type QtyColumn = 'asked' | 'sent' | 'received' | 'before' | 'now';
+export type QtyRow = { itemId: string; name: string; unit: string; asked?: number | null; sent?: number | null; received?: number | null; before?: number | null; now?: number | null };
 
-const HEADINGS: Readonly<Record<QtyColumn, string>> = { asked: 'Asked', sent: 'Sent', received: 'Received' };
+const HEADINGS: Readonly<Record<QtyColumn, string>> = { asked: 'Asked', sent: 'Sent', received: 'Received', before: 'Before', now: 'Now' };
 const tabular = { fontVariant: ['tabular-nums' as const] };
 /** Every figure column is the same width, so the numbers line up down the table. */
 export const FIGURE_WIDTH = 68;
@@ -50,7 +50,7 @@ export function QtyTable({ rows, columns }: { rows: readonly QtyRow[]; columns: 
               </Text>
             </View>
             {columns.map((column) => {
-              const differs = column === 'received' && gap !== null;
+              const differs = (column === 'received' && gap !== null) || (column === 'now' && row.before !== row.now);
               return (
                 <View key={column} className="items-end" style={{ width: FIGURE_WIDTH }}>
                   <View className="rounded-md px-1.5 py-0.5" style={{ marginRight: -6, backgroundColor: differs ? semantic.warningSoft : 'transparent' }}>

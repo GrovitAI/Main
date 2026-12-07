@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { router } from 'expo-router';
 import { Text } from '@/components/ui/Typography';
 import { semantic } from '@/lib/pos/brand';
 import { confirmAction } from '@/lib/pos/dialogs';
-import { closeSupplyRequest, decideDelivery } from '@/lib/pos/supply-service';
+import { acceptSupplyRequest, closeSupplyRequest, decideDelivery } from '@/lib/pos/supply-service';
 import { differenceText, owesText, sentLines, type Delivery } from '@/lib/pos/delivery-utils';
-import { supplyCount, supplySummary, supplyTime, type SupplyList, type SupplyRequest } from '@/lib/pos/supply-utils';
-import { useKitchenAccess } from '@/lib/pos/use-kitchen-store';
-import { ListHeading, SupplyRequestSheet, SupplyRow, requestPill } from '@/components/supply/SupplyRequestSheet';
+import { changedSinceAsked, isPreparing, supplyCount, supplySummary, supplyTime, type SupplyList, type SupplyRequest } from '@/lib/pos/supply-utils';
+import { useKitchenAccess, useKitchenStore } from '@/lib/pos/use-kitchen-store';
+import { ListHeading, QuietAction, SupplyRequestSheet, SupplyRow, requestPill } from '@/components/supply/SupplyRequestSheet';
 import { QtyTable, type QtyColumn } from '@/components/supply/QtyTable';
 import { Empty, KScreen, LinkButton, Notice, PrimaryButton, SkeletonRows, Sheet } from './ui';
 
@@ -34,18 +34,22 @@ const differenceSummary = (delivery: Delivery): string => sentLines(delivery)
 
 /**
  * Task 346: what the branches have asked for. Task 351: deliveries a branch says differ come first,
- * then what is still to send (oldest at the top), then the answered ones.
+ * then what is still to send (oldest at the top), then the answered ones. Task 359: a request the
+ * kitchen has accepted sits under Preparing until it goes.
  */
 export function BranchRequests({ header, list, differences, error, onReload, onDecided }: {
   header: React.ReactNode; list: SupplyList | null; differences: readonly Delivery[]; error: string | null; onReload: () => Promise<void>;
   /** An accepted difference changes stock and what the branch owes. */
   onDecided: () => void;
 }) {
-  const { can } = useKitchenAccess();
+  const { can, canFix, isLocked, isOwner } = useKitchenAccess();
+  const entries = useKitchenStore((s) => s.entries);
   const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const items = list ? [...differenceRows(differences), ...rows(`To send · ${list.waiting.length}`, list.waiting), ...rows('Answered', list.closed)] : [];
+  const preparing = list?.waiting.filter(isPreparing) ?? [];
+  const toSend = list?.waiting.filter((r) => !isPreparing(r)) ?? [];
+  const items = list ? [...differenceRows(differences), ...rows(`Preparing · ${preparing.length}`, preparing), ...rows(`To send · ${toSend.length}`, toSend), ...rows('Answered', list.closed)] : [];
   const open = openId && list ? [...list.waiting, ...list.closed].find((r) => r.id === openId) ?? null : null;
   const [checkId, setCheckId] = useState<string | null>(null);
   const difference = checkId ? differences.find((d) => d.checkId === checkId) ?? null : null;
@@ -82,6 +86,23 @@ export function BranchRequests({ header, list, differences, error, onReload, onD
   const decline = (request: SupplyRequest): void => {
     confirmAction('Decline this request?', `${request.outletName} will see it as declined.`, 'Decline', () => void declineNow(request));
   };
+  const accept = async (request: SupplyRequest): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(null);
+    const res = await acceptSupplyRequest(request.id, request.updatedAt ?? null);
+    setBusy(false);
+    setOpenId(null);
+    setFailed(res.error);
+    await onReload();
+  };
+  // The send behind an answered request, when this login may still correct it.
+  const sent = open?.status === 'sent' && open.delivery ? entries.find((e) => e.id === open.delivery?.entryId && e.voided_at === null) ?? null : null;
+  const correctable = sent !== null && (isOwner || (canFix(sent) && !isLocked(sent.entry_date)));
+  const correct = (entryId: string): void => {
+    setOpenId(null);
+    router.push({ pathname: '/central-kitchen/send', params: { edit: entryId } });
+  };
   // Task 350: sending is how a request is answered; the Send slip marks it sent when it saves.
   const send = (request: SupplyRequest): void => {
     setOpenId(null);
@@ -112,19 +133,24 @@ export function BranchRequests({ header, list, differences, error, onReload, onD
                 subtitle={differenceSummary(item.delivery)} onPress={() => setCheckId(item.delivery.checkId)} />;
             }
             return <SupplyRow first={item.first} last={item.last} title={`${item.request.outletName} · ${supplyCount(item.request.lines.length)}`}
-              subtitle={`${supplyTime(item.request.createdAt)} · ${supplySummary(item.request)}`} pill={requestPill(item.request.status)} onPress={() => setOpenId(item.request.id)} />;
+              subtitle={`${supplyTime(item.request.createdAt)} · ${supplySummary(item.request)}`} pill={requestPill(item.request)}
+              flag={changedSinceAsked(item.request) ? `Changed ${supplyTime(changedSinceAsked(item.request) ?? '')}` : null} onPress={() => setOpenId(item.request.id)} />;
           }}
         />
       </View>
       <SupplyRequestSheet request={open} title={open?.outletName ?? 'Request'} onClose={() => setOpenId(null)}>
         {open?.status === 'waiting' && can('entries.send') ? (
           <View className="mt-3 gap-1">
-            <PrimaryButton label="Send" onPress={() => send(open)} disabled={busy} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Decline request" onPress={() => decline(open)} disabled={busy} className="min-h-11 items-center justify-center rounded-xl hover:bg-surface-tint">
-              <Text className="text-sm font-bold text-text-secondary">Decline</Text>
-            </Pressable>
+            {isPreparing(open) ? <PrimaryButton label="Send" onPress={() => send(open)} disabled={busy} /> : (
+              <>
+                <PrimaryButton label="Accept order" onPress={() => void accept(open)} loading={busy} />
+                <View className="items-center"><LinkButton label="Send now" onPress={() => send(open)} /></View>
+              </>
+            )}
+            <QuietAction label="Decline" accessibilityLabel="Decline request" onPress={() => decline(open)} disabled={busy} />
           </View>
         ) : null}
+        {sent && correctable ? <View className="mt-3"><PrimaryButton label="Edit what was sent" onPress={() => correct(sent.id)} /></View> : null}
       </SupplyRequestSheet>
       <Sheet visible={difference !== null} onClose={() => setCheckId(null)} title={difference?.outletName ?? 'Difference'}>
         {difference ? (
@@ -141,9 +167,7 @@ export function BranchRequests({ header, list, differences, error, onReload, onD
                 {/* What accepting does, said beside the button that does it. */}
                 <Text className="pb-1 text-center text-sm font-semibold text-text-secondary">{owes ? `${owes}. ` : ''}Stock follows what arrived.</Text>
                 <PrimaryButton label="Accept" loading={busy} onPress={() => void decideNow(difference.checkId ?? '', true)} />
-                <Pressable accessibilityRole="button" accessibilityLabel="Keep as sent" onPress={() => keep(difference)} disabled={busy} className="min-h-11 items-center justify-center rounded-xl hover:bg-surface-tint">
-                  <Text className="text-sm font-bold text-text-secondary">Keep as sent</Text>
-                </Pressable>
+                <QuietAction label="Keep as sent" onPress={() => keep(difference)} disabled={busy} />
               </View>
             ) : null}
           </View>

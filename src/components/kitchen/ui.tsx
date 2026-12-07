@@ -306,6 +306,8 @@ export function ActionTile({ icon: Icon, label, caption, tone, onPress }: { icon
 // ─── Rows and lists ──────────────────────────────────────────────────────────
 
 type RowProps = {
+  /** Task 359: a third line in warning colour, for something that changed. */
+  flag?: string;
   title: string;
   subtitle?: string;
   right?: string;
@@ -333,7 +335,7 @@ type RowProps = {
  */
 export const RowInset = React.createContext(14);
 
-export function Row({ title, subtitle, right, rightSub, tone = 'neutral', icon: Icon, iconTone = 'neutral', onPress, onLongPress, selected, muted, accessibilityLabel, titleLines = 1, lead, tag }: RowProps) {
+export function Row({ title, subtitle, right, rightSub, tone = 'neutral', icon: Icon, iconTone = 'neutral', onPress, onLongPress, selected, muted, accessibilityLabel, titleLines = 1, lead, tag, flag }: RowProps) {
   const compact = useDesktopDensity();
   const inset = React.useContext(RowInset);
   const reach: ViewStyle = { marginHorizontal: -inset, paddingHorizontal: inset };
@@ -355,6 +357,7 @@ export function Row({ title, subtitle, right, rightSub, tone = 'neutral', icon: 
             {subtitle ? <Text className="shrink" style={{ fontSize: 12, fontWeight: '600', color: colors.textSecondary }} numberOfLines={1}>{subtitle}</Text> : null}
           </View>
         ) : subtitle ? <Text style={{ fontSize: 12, fontWeight: '600', marginTop: 2, color: colors.textSecondary }} numberOfLines={1}>{subtitle}</Text> : null}
+        {flag ? <Text style={{ fontSize: 12, fontWeight: '800', marginTop: 2, color: semantic.warning }}>{flag}</Text> : null}
       </View>
       {right || rightSub ? (
         <View style={{ alignItems: 'flex-end' }}>

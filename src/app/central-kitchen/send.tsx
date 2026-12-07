@@ -5,9 +5,12 @@ import { useLocalSearchParams } from 'expo-router';
 import { backToKitchen } from '@/lib/pos/kitchen-nav';
 import { useLeaveGuard, useTypedChanges } from '@/lib/pos/use-leave-guard';
 import { MessageCircle } from 'lucide-react-native';
-import { editKitchenEntry, postKitchenEntry, postKitchenSupplySend, kitchenBranch, saveKitchenItem } from '@/lib/pos/kitchen-service';
-import { fetchKitchenSupply } from '@/lib/pos/supply-service';
-import { anyShort, fitToStock, sendFromRequest, supplyTime, type SupplyRequest } from '@/lib/pos/supply-utils';
+import { REQUEST_CHANGED, editKitchenEntry, postKitchenEntry, postKitchenSupplySend, kitchenBranch, saveKitchenItem } from '@/lib/pos/kitchen-service';
+import { fetchKitchenSupply, fetchSendCheck } from '@/lib/pos/supply-service';
+import { anyShort, applyRequestChange, fitToStock, requestChanges, sendFromRequest, supplyTime, type SupplyRequest } from '@/lib/pos/supply-utils';
+import type { Delivery } from '@/lib/pos/delivery-utils';
+import { QtyTable } from '@/components/supply/QtyTable';
+import { QuietAction } from '@/components/supply/SupplyRequestSheet';
 import { useKitchenAccess, useKitchenData, useKitchenStore } from '@/lib/pos/use-kitchen-store';
 import { formatDayLabel, formatMoney, formatQty, linesTotal, localDateKey, oftenSent, slipText, whatsappUrl, partyBalanceOf } from '@/lib/pos/kitchen-utils';
 import type { KitchenEntry, KitchenEntryType, PostEntryInput } from '@/lib/pos/kitchen-types';
@@ -32,6 +35,9 @@ const EDITABLE: readonly KitchenEntryType[] = ['sent'];
  *
  * Task 350: opened from a branch's request, the slip starts with the branch and the quantities
  * asked, all still editable, and saving also marks that request sent.
+ *
+ * Task 359: if the branch changes the request while the slip is open, nothing is sent until the
+ * new quantities are looked at; and correcting a send the branch has checked is said first.
  */
 export default function SendScreen() {
   const data = useKitchenData();
@@ -63,6 +69,11 @@ export default function SendScreen() {
   const [matched, setMatched] = useState(false);
   // Task 356: the quantities are at what the kitchen has, not what was asked.
   const [fitted, setFitted] = useState(false);
+  // Task 359: the request as it now stands, when it no longer matches the slip.
+  const [changed, setChanged] = useState<SupplyRequest | null>(null);
+  // The branch's check of the send being corrected, and whether the kitchen has chosen to go on.
+  const [checkedByBranch, setCheckedByBranch] = useState<Delivery | null>(null);
+  const goOn = useRef(false);
 
   // Answering a request: the slip starts from it, once the kitchen's items and branches are here.
   useEffect(() => {
@@ -97,6 +108,16 @@ export default function SendScreen() {
     setPrefilled(editing.id);
   }, [editing, prefilled, draft]);
 
+  const editingId = editing?.id ?? null;
+  useEffect(() => {
+    if (!editingId) return;
+    let live = true;
+    void fetchSendCheck(editingId).then((res) => {
+      if (live && !goOn.current && res.data && res.data.status !== 'unchecked') setCheckedByBranch(res.data);
+    });
+    return () => { live = false; };
+  }, [editingId]);
+
   const party = partyId ? data.partiesById.get(partyId) ?? null : null;
   const chosen = useMemo(() => draftToLines(lines), [lines]);
   const withQty = Object.entries(lines).filter(([, l]) => l.qty > 0);
@@ -122,9 +143,27 @@ export default function SendScreen() {
     setSaving(true);
     setError(null);
     const input = { type: 'sent', party_id: partyId, entry_date: date, lines: chosen, note: note.trim() || null } satisfies PostEntryInput;
+    // The branch may have checked it while the slip was open.
+    if (editing && !goOn.current) {
+      const check = await fetchSendCheck(editing.id);
+      if (check.data && check.data.status !== 'unchecked') {
+        setSaving(false);
+        setCheckedByBranch(check.data);
+        return;
+      }
+    }
     const res = editing ? await editKitchenEntry(editing.id, input, lockReason)
-      : requestId ? await postKitchenSupplySend(requestId, input, lockReason)
+      : requestId ? await postKitchenSupplySend(requestId, input, lockReason, request?.updatedAt ?? null)
         : await postKitchenEntry(input, lockReason);
+    if (requestId && res.error === REQUEST_CHANGED) {
+      const latest = await fetchKitchenSupply();
+      const found = latest.data?.waiting.find((r) => r.id === requestId);
+      setSaving(false);
+      if (found) setChanged(found);
+      else setError(latest.error ?? 'This request has already been answered.');
+      buzz('error');
+      return;
+    }
     if (res.error || !res.data) {
       setSaving(false);
       setError(res.error ?? 'Unable to save the send.');
@@ -165,6 +204,18 @@ export default function SendScreen() {
       await Share.share({ message: slip }).catch(() => undefined);
     }
   };
+
+  const takeNewQuantities = (latest: SupplyRequest): void => {
+    const from = sendFromRequest(latest, data.itemsById, data.parties);
+    const next = applyRequestChange(lines, order, asked, from);
+    draft.reset(next.lines, next.order);
+    setAsked(from.asked);
+    setMissingNames(from.missing);
+    setRequest(latest);
+    setFitted(false);
+    setChanged(null);
+  };
+  const changes = changed && request ? requestChanges(request, changed) : [];
 
   const done = () => {
     if (leaving.current) return;
@@ -255,6 +306,27 @@ export default function SendScreen() {
 
       {/* A laptop types a line's quantity and rate in a small window. */}
       {!phone ? <Sheet visible={!!pad} onClose={() => draft.setActive(null)} title="Quantity and rate">{pad}</Sheet> : null}
+
+      <Sheet visible={changed !== null} onClose={() => setChanged(null)} title={changed ? `${changed.outletName} changed this request` : ''}>
+        {changed ? (
+          <View>
+            {changes.length > 0 ? <QtyTable columns={['before', 'now']} rows={changes} /> : null}
+            {changed.note !== request?.note ? <Text className="pt-2 text-sm text-text-secondary">{changed.note ?? 'The note was removed.'}</Text> : null}
+            <View className="mt-3 gap-1">
+              <PrimaryButton label="Use the new quantities" onPress={() => takeNewQuantities(changed)} />
+              <QuietAction label="Back to the slip" onPress={() => setChanged(null)} />
+            </View>
+          </View>
+        ) : null}
+      </Sheet>
+
+      <Sheet visible={checkedByBranch !== null} onClose={() => backToKitchen()} title={checkedByBranch ? `${checkedByBranch.outletName} already checked this` : ''}>
+        <Text className="text-sm font-semibold text-text-secondary">Saving a change asks them to check it again.</Text>
+        <View className="mt-3 gap-1">
+          <PrimaryButton label="Edit anyway" onPress={() => { goOn.current = true; setCheckedByBranch(null); }} />
+          <QuietAction label="Cancel" onPress={() => backToKitchen()} />
+        </View>
+      </Sheet>
 
       <Sheet visible={saved !== null && !slipClosed} onClose={done} title={editing ? 'Send corrected' : 'Sent'}>
         {saved && party ? (

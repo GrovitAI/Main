@@ -29,6 +29,8 @@ export function supplyError(error: unknown, write: boolean): string {
   if (message.includes('KITCHEN_DELIVERY_INVOICED')) return 'This send is on an invoice. Cancel the invoice first.';
   if (message.includes('KITCHEN_BACKDATE_NOT_ALLOWED') || message.includes('KITCHEN_NOT_ALLOWED')) return 'Your login cannot correct this send. Ask the owner.';
   if (message.includes('KITCHEN_ITEM_NOT_FOUND')) return 'An item on this send is switched off. Switch it on, then accept.';
+  if (message.includes('SUPPLY_ACCEPTED')) return 'The kitchen has accepted this one. Ask for more in a new request.';
+  if (message.includes('SUPPLY_CHANGED')) return 'The branch has just changed this request. Open it again.';
   if (message.includes('SUPPLY_CLOSED')) return 'This request has already been answered. Refresh to see it.';
   if (message.includes('SUPPLY_NOT_ALLOWED')) return 'Your login cannot do this.';
   if (message.includes('SUPPLY_NO_KITCHEN')) return 'No Central Kitchen is set up.';
@@ -70,6 +72,22 @@ export const fetchKitchenSupply = (): Promise<ServiceResult<SupplyList>> => call
 
 export const closeSupplyRequest = (id: string, status: 'declined'): Promise<ServiceResult<SupplyRequest>> =>
   call('kitchen_supply_close', { ...kitchenScope(), p_request_id: id, p_status: status }, parseSupplyRequest, true);
+
+/** Task 359: takes the request on. `seen` is the request as it is on screen. */
+export const acceptSupplyRequest = (id: string, seen: string | null): Promise<ServiceResult<SupplyRequest>> =>
+  call('kitchen_supply_accept', { ...kitchenScope(), p_request_id: id, p_seen_updated_at: seen }, parseSupplyRequest, true);
+
+/** One send as its branch sees it, or null (also on a database without this yet). */
+export async function fetchSendCheck(entryId: string): Promise<ServiceResult<Delivery | null>> {
+  try {
+    const { data, error } = await supabase.rpc('kitchen_delivery_of', { ...kitchenScope(), p_entry_id: entryId });
+    if (error?.code === 'PGRST202') return { data: null, error: null };
+    if (error) return { data: null, error: supplyError(error, false) };
+    return { data: data === null || data === undefined ? null : parseDelivery(data), error: null };
+  } catch (error) {
+    return { data: null, error: supplyError(error, false) };
+  }
+}
 
 // ─── Task 351: checking what arrived ─────────────────────────────────────────
 

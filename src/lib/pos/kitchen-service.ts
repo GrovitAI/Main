@@ -598,13 +598,19 @@ export async function postKitchenEntry(input: PostEntryInput, lockReason: string
   }
 }
 
+/** Task 359: what a send answers when the branch has changed the request since the slip read it. */
+export const REQUEST_CHANGED = 'The branch changed this request.';
+
 /**
  * Task 350: records a send that answers a branch's request and marks that request sent, in one
  * step in the database, so neither happens without the other and it cannot be sent twice.
  */
-export async function postKitchenSupplySend(requestId: string, input: Extract<PostEntryInput, { type: 'sent' }>, lockReason: string | null = null): Promise<ServiceResult<KitchenEntry>> {
+export async function postKitchenSupplySend(requestId: string, input: Extract<PostEntryInput, { type: 'sent' }>, lockReason: string | null = null, seen: string | null = null): Promise<ServiceResult<KitchenEntry>> {
   try {
-    const { data, error } = await supabase.rpc('kitchen_supply_send', { p_request_id: requestId, p: withLockReason(entryPayload(input), lockReason) });
+    // Task 359: the request as the slip read it; the database refuses if the branch changed it since.
+    const p = { ...withLockReason(entryPayload(input), lockReason), ...(seen ? { seen_updated_at: seen } : {}) };
+    const { data, error } = await supabase.rpc('kitchen_supply_send', { p_request_id: requestId, p });
+    if (error && error.message.includes('SUPPLY_CHANGED')) return { data: null, error: REQUEST_CHANGED };
     if (error && error.message.includes('SUPPLY_CLOSED')) return { data: null, error: 'This request has already been answered. Check History before sending it again.' };
     if (error && error.message.includes('SUPPLY_NOT_ALLOWED')) return { data: null, error: 'Your login cannot do this.' };
     if (error || !isRecord(data)) return { data: null, error: explain(error, 'Unable to save the send.') };

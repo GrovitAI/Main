@@ -18,6 +18,10 @@ export type Delivery = {
   /** What accepting changes in the amount owed, in rupees; only for logins that see amounts. */
   change: number | null;
   lines: DeliveryLine[];
+  /** Task 359: when the kitchen last corrected it, until the branch has checked it again. */
+  changedAt?: string | null;
+  /** The correction dropped a check the branch had already made. */
+  recheck?: boolean;
 };
 
 /** The branch's words and the kitchen's differ: the same difference "is with" one and "to approve" for the other. */
@@ -49,6 +53,7 @@ export function parseDelivery(v: unknown): Delivery {
     fromRequest: r.from_request === true, status: status as DeliveryStatus, reason: optional(r.reason),
     checkedBy: optional(r.checked_by), checkedAt: optional(r.checked_at), decidedBy: optional(r.decided_by), decidedAt: optional(r.decided_at),
     change: paise === null ? null : paise / 100,
+    changedAt: optional(r.changed_at), recheck: r.recheck === true,
     lines: r.lines.map((row) => { const l = object(row); return { itemId: text(l.item_id), name: text(l.name), unit: text(l.unit), asked: amount(l.asked), sent: amount(l.sent), received: amount(l.received) }; }),
   };
 }
