@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, TextInput, View } from 'react-native';
+import { FlatList, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { Text } from '@/components/ui/Typography';
@@ -10,12 +10,12 @@ import { matchesSearch } from '@/lib/pos/kitchen-utils';
 import { useUIContext } from '@/lib/pos/ui-context';
 import { cancelSupplyRequest, fetchMyDeliveries, fetchMySupplyRequests, fetchSupplyItems, saveSupplyRequest } from '@/lib/pos/supply-service';
 import { deliverySummary, sentLines, type Delivery } from '@/lib/pos/delivery-utils';
-import { supplyCount, supplyLines, supplySummary, supplyTime, typedQuantity, type SupplyItem, type SupplyRequest } from '@/lib/pos/supply-utils';
+import { changedNote, isPreparing, supplyCount, supplyLines, supplySummary, supplyTime, typedQuantity, type SupplyItem, type SupplyRequest } from '@/lib/pos/supply-utils';
 import { NoteRow } from '@/components/kitchen/EntryRows';
 import { Card, Empty, KHeader, KScreen, LinkButton, Notice, PrimaryButton, SearchBox, SettingsGroup, SkeletonRows } from '@/components/kitchen/ui';
 import { DeliveryCheck } from './DeliveryCheck';
 import { DeliverySheet } from './DeliverySheet';
-import { ListHeading, SupplyRequestSheet, SupplyRow, deliveryPill, requestPill } from './SupplyRequestSheet';
+import { ListHeading, QuietAction, SupplyRequestSheet, SupplyRow, deliveryPill, requestPill } from './SupplyRequestSheet';
 
 /** What is being typed: a new request, or a change to one still waiting. `key` makes a retry save once. */
 type Draft = { id: string | null; key: string; typed: Record<string, string>; note: string; start: string };
@@ -220,24 +220,24 @@ export function SupplyScreen() {
             if (item.kind === 'heading') return <ListHeading label={item.label} />;
             if (item.kind === 'request') {
               return <SupplyRow first={item.first} last={item.last} title={`${supplyCount(item.request.lines.length)} · ${supplyTime(item.request.createdAt)}`}
-                subtitle={supplySummary(item.request)} pill={requestPill(item.request.status)} onPress={() => setOpenId(item.request.id)} />;
+                subtitle={supplySummary(item.request)} pill={requestPill(item.request)} onPress={() => setOpenId(item.request.id)} />;
             }
             const { delivery } = item;
             const open = delivery.status === 'unchecked';
             return <SupplyRow first={item.first} last={item.last} title={`${supplyCount(sentLines(delivery).length)} · sent ${supplyTime(delivery.sentAt)}`}
-              subtitle={deliverySummary(delivery)} pill={open ? undefined : deliveryPill(delivery.status)} onPress={() => (open ? check(delivery) : setViewingId(delivery.entryId))} />;
+              subtitle={deliverySummary(delivery)} flag={changedNote(delivery)} pill={open ? undefined : deliveryPill(delivery.status)} onPress={() => (open ? check(delivery) : setViewingId(delivery.entryId))} />;
           }}
         />
       </View>
       <SupplyRequestSheet request={viewing} title="Your request" onClose={() => setOpenId(null)}>
-        {viewing?.status === 'waiting' ? (
+        {viewing?.status === 'waiting' && !isPreparing(viewing) ? (
           <View className="mt-3 gap-1">
             <PrimaryButton label="Change" onPress={() => open(viewing)} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Cancel request" onPress={() => cancel(viewing)} className="min-h-11 items-center justify-center rounded-xl hover:bg-surface-tint">
-              <Text className="text-sm font-bold text-text-secondary">Cancel request</Text>
-            </Pressable>
+            <QuietAction label="Cancel request" onPress={() => cancel(viewing)} />
           </View>
         ) : null}
+        {/* Task 359: once accepted, anything more is a request of its own. */}
+        {viewing && isPreparing(viewing) ? <View className="items-center pt-2"><LinkButton label="Ask for more" onPress={() => open(null)} /></View> : null}
         {/* Task 355: what arrived is checked from the request that brought it, not only from the list. */}
         {viewing?.status === 'sent' && viewing.delivery && (viewing.delivery.status === 'unchecked' || viewing.delivery.status === 'matched' || viewing.delivery.status === 'waiting') ? (
           <View className="mt-3">

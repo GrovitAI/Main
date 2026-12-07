@@ -1,4 +1,4 @@
-import { anyShort, fitToStock, parseSupplyList, parseSupplyRequest, sendFromRequest, supplyLines, supplySummary, supplyTime, typedQuantity } from '@/lib/pos/supply-utils';
+import { anyShort, applyRequestChange, changedNote, changedSinceAsked, fitToStock, isPreparing, parseSupplyList, parseSupplyRequest, requestChanges, sendFromRequest, supplyLines, supplySummary, supplyTime, typedQuantity } from '@/lib/pos/supply-utils';
 
 const row = {
   id: 'r1', outlet_id: 'b1', outlet_name: 'Velachery', status: 'waiting', note: null, requested_by: 'Asha',
@@ -55,5 +55,35 @@ describe('supply requests', () => {
     expect(Object.fromEntries(Object.entries(fit).map(([id, l]) => [id, l.qty]))).toEqual({ cream: 3.5, base: 12, sauce: 0, rice: 6, extra: 2 });
     expect(fitToStock(fit, asked, items, false)).toEqual(lines);
     expect(fitToStock({ base: lines.base }, asked, items, true)).toEqual({ base: { qty: 12, price: 1 } });
+  });
+
+  it('knows a request the kitchen has taken on, and one changed before it did (task 359)', () => {
+    const plain = parseSupplyRequest({ ...row, updated_at: row.created_at });
+    expect([isPreparing(plain), changedSinceAsked(plain)]).toEqual([false, null]);
+    const changed = parseSupplyRequest({ ...row, updated_at: '2026-12-03T20:35:00Z' });
+    expect(changedSinceAsked(changed)).toBe('2026-12-03T20:35:00Z');
+    const accepted = parseSupplyRequest({ ...row, updated_at: '2026-12-03T20:35:00Z', accepted_at: '2026-12-03T21:00:00Z', accepted_by: 'Head chef' });
+    expect([isPreparing(accepted), accepted.acceptedBy, changedSinceAsked(accepted)]).toEqual([true, 'Head chef', null]);
+    expect(isPreparing({ status: 'sent', acceptedAt: '2026-12-03T21:00:00Z' })).toBe(false);
+  });
+
+  it('says what changed and moves only that on the slip (task 359)', () => {
+    const line = (itemId: string, qty: number) => ({ itemId, name: itemId, unit: 'kg', qty });
+    const before = { lines: [line('base', 40), line('cream', 8), line('rice', 2)] };
+    const now = { lines: [line('base', 60), line('cream', 8), line('sauce', 1)] };
+    expect(requestChanges(before, now).map((c) => [c.itemId, c.before, c.now])).toEqual([['base', 40, 60], ['rice', 2, null], ['sauce', null, 1]]);
+    // The kitchen had lowered cream, typed its own rate and added an item of its own.
+    const lines = { base: { qty: 40, price: 5 }, cream: { qty: 6, price: 7 }, rice: { qty: 2, price: 1 }, own: { qty: 3, price: 9 } };
+    const from = { partyId: 'p', missing: [], order: ['base', 'cream', 'sauce'], asked: { base: 60, cream: 8, sauce: 1 }, lines: { base: { qty: 60, price: 4 }, cream: { qty: 8, price: 4 }, sauce: { qty: 1, price: 4 } } };
+    const next = applyRequestChange(lines, ['base', 'cream', 'rice', 'own'], { base: 40, cream: 8, rice: 2 }, from);
+    expect(next.lines).toEqual({ base: { qty: 60, price: 5 }, cream: { qty: 6, price: 7 }, sauce: { qty: 1, price: 4 }, own: { qty: 3, price: 9 } });
+    expect(next.order).toEqual(['base', 'cream', 'own', 'sauce']);
+  });
+
+  it('says why a delivery to check is not the one first sent (task 359)', () => {
+    expect(changedNote({ status: 'unchecked', changedAt: null, recheck: false })).toBeNull();
+    expect(changedNote({ status: 'unchecked', changedAt: '2026-12-03T06:45:00Z', recheck: false })).toBe(`Changed by kitchen ${supplyTime('2026-12-03T06:45:00Z')}`);
+    expect(changedNote({ status: 'unchecked', changedAt: '2026-12-03T06:45:00Z', recheck: true })).toBe('Changed after you checked');
+    expect(changedNote({ status: 'matched', changedAt: '2026-12-03T06:45:00Z', recheck: true })).toBeNull();
   });
 });

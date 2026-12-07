@@ -18,6 +18,11 @@ export type SupplyRequest = {
   lines: SupplyLine[];
   /** Task 351: what went for it, and what arrived once checked. */
   delivery?: Delivery | null;
+  /** When the branch last changed it; sent back when answering, so a stale slip is refused. */
+  updatedAt?: string | null;
+  /** Task 359: the kitchen has taken it on; the branch can no longer change it. */
+  acceptedAt?: string | null;
+  acceptedBy?: string | null;
 };
 export type SupplyList = { waiting: SupplyRequest[]; closed: SupplyRequest[] };
 
@@ -75,6 +80,49 @@ export function fitToStock<L extends { qty: number }>(lines: Readonly<Record<str
   return next;
 }
 
+/** Accepted and not yet sent. */
+export const isPreparing = (request: Pick<SupplyRequest, 'status' | 'acceptedAt'>): boolean =>
+  request.status === 'waiting' && Boolean(request.acceptedAt);
+
+/** When the branch changed a request the kitchen has not yet taken on, or null. */
+export function changedSinceAsked(request: Pick<SupplyRequest, 'status' | 'createdAt' | 'updatedAt' | 'acceptedAt'>): string | null {
+  if (request.status !== 'waiting' || request.acceptedAt || !request.updatedAt) return null;
+  return Date.parse(request.updatedAt) > Date.parse(request.createdAt) ? request.updatedAt : null;
+}
+
+export type RequestChange = { itemId: string; name: string; unit: string; before: number | null; now: number | null };
+
+/** Task 359: what the branch changed between the request the slip was filled from and the one that stands. */
+export function requestChanges(before: Pick<SupplyRequest, 'lines'>, now: Pick<SupplyRequest, 'lines'>): RequestChange[] {
+  const was = new Map(before.lines.map((l) => [l.itemId, l]));
+  const is = new Map(now.lines.map((l) => [l.itemId, l]));
+  return [...new Map([...was, ...is]).values()]
+    .map((l) => ({ itemId: l.itemId, name: l.name, unit: l.unit, before: was.get(l.itemId)?.qty ?? null, now: is.get(l.itemId)?.qty ?? null }))
+    .filter((c) => c.before !== c.now)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The slip brought up to the changed request. Only what the branch changed moves: a quantity the
+ * kitchen typed over for an unchanged item, its rates, and items it added itself are left alone.
+ */
+export function applyRequestChange<L extends { qty: number; price: number | null }>(
+  lines: Readonly<Record<string, L>>, order: readonly string[], asked: Readonly<Record<string, number>>, from: SendFromRequest,
+): { lines: Record<string, L | { qty: number; price: number | null }>; order: string[] } {
+  const next: Record<string, L | { qty: number; price: number | null }> = { ...lines };
+  const nextOrder = [...order];
+  for (const id of Object.keys(asked)) if (!(id in from.asked)) delete next[id];
+  for (const id of from.order) {
+    const wanted = from.asked[id];
+    const start = from.lines[id];
+    if (wanted === undefined || !start || asked[id] === wanted) continue;
+    const line = lines[id];
+    next[id] = line ? { ...line, qty: wanted } : start;
+    if (!nextOrder.includes(id)) nextOrder.push(id);
+  }
+  return { lines: next, order: nextOrder.filter((id) => id in next) };
+}
+
 export const SUPPLY_STATUS_LABELS: Readonly<Record<SupplyStatus, string>> = { waiting: 'Waiting', sent: 'Sent', declined: 'Declined', cancelled: 'Cancelled' };
 
 const object = (v: unknown): Record<string, unknown> => {
@@ -98,6 +146,7 @@ export function parseSupplyRequest(v: unknown): SupplyRequest {
     note: optional(r.note), requestedBy: text(r.requested_by), createdAt: text(r.created_at), closedBy: optional(r.closed_by), closedAt: optional(r.closed_at),
     lines: list(r.lines).map((row) => { const l = object(row); return { itemId: text(l.item_id), name: text(l.name), unit: text(l.unit), qty: quantity(l.qty) }; }),
     delivery: r.delivery === null || r.delivery === undefined ? null : parseDelivery(r.delivery),
+    updatedAt: optional(r.updated_at), acceptedAt: optional(r.accepted_at), acceptedBy: optional(r.accepted_by),
   };
 }
 
@@ -118,6 +167,13 @@ export function supplyTime(iso: string): string {
   return Number.isFinite(date.getTime())
     ? date.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
     : '';
+}
+
+/** Why a delivery to check is not the one first sent, or null. */
+export function changedNote(delivery: Pick<Delivery, 'status' | 'changedAt' | 'recheck'>): string | null {
+  if (delivery.status !== 'unchecked') return null;
+  if (delivery.recheck) return 'Changed after you checked';
+  return delivery.changedAt ? `Changed by kitchen ${supplyTime(delivery.changedAt)}` : null;
 }
 
 /** What a quantity box may hold: digits and one point, at most three places. */

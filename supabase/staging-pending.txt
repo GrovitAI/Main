@@ -36,3 +36,4 @@
 # Task 348 (20261204110000_kitchen_drawings_overdraw.sql) was run on production by the owner on 2026-12-04.
 # Task 349 (20261205100000_push_notifications.sql) was applied to production by the owner on 2026-12-05 and checked read-only.
 # Tasks 350-352 (20261206100000, 20261207100000, 20261208100000) were run on production by the owner on 2026-12-05 and checked read-only. Nothing is pending.
+20261209100000_kitchen_supply_accept.sql
