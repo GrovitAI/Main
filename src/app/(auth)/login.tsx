@@ -14,7 +14,7 @@ import { getDefaultHrefForSession } from '@/lib/pos/tab-config';
 import { useResponsive } from '@/lib/pos/useResponsive';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const logoSource = require('../../../assets/images/le-leban-logo.png');
+const logoSource = require('../../../assets/images/le-leban-logo.jpg');
 
 /** Where the white badge sits inside the square logo image, as shares of its side (measured). */
 const BADGE_ABOVE = 0.334;

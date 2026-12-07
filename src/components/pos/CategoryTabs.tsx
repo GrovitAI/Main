@@ -17,7 +17,7 @@ type CategoryTabItem = {
   name: string;
 };
 
-const leLabanLogo = require('@/../assets/images/le-leban-logo.png') as number;
+const leLabanLogo = require('@/../assets/images/le-leban-logo.jpg') as number;
 
 function getCategoryIcon(name: string, color: string) {
   const size = 18;

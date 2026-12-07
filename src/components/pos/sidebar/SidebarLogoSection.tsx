@@ -2,7 +2,7 @@ import React from 'react';
 import { Image, View } from 'react-native';
 import { Text } from '@/components/ui/Typography';
 
-const leLabanLogo = require('@/../assets/images/le-leban-logo.png') as number;
+const leLabanLogo = require('@/../assets/images/le-leban-logo.jpg') as number;
 
 export function SidebarLogoSection() {
   return (
