@@ -1,5 +1,5 @@
-import { AnalyticsWorkspace } from '@/components/kitchen/AnalyticsWorkspace';
+import { AnalysisWorkspace } from '@/components/kitchen/AnalysisWorkspace';
 
 export default function KitchenAnalyticsScreen() {
-  return <AnalyticsWorkspace />;
+  return <AnalysisWorkspace />;
 }

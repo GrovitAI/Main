@@ -2,10 +2,12 @@
 version: 1
 slug: "src-app-central-kitchen-tabs-analytics-tsx"
 primary_target: "src/app/central-kitchen/(tabs)/analytics.tsx"
-related_targets: ["src/components/kitchen/AnalyticsWorkspace.tsx", "src/components/kitchen/ReportDateRange.tsx", "src/app/central-kitchen/(tabs)/_layout.tsx"]
+related_targets: ["src/components/kitchen/AnalysisWorkspace.tsx", "src/components/kitchen/BooksWorkspace.tsx", "src/components/kitchen/ReportDateRange.tsx", "src/app/central-kitchen/(tabs)/_layout.tsx"]
 ---
 
 # Kitchen Analytics
+
+Current (task 362, 2026-12-11), superseding the layouts below: the page is three tabs, Income, Expense and Profit, each showing its total. Income splits into Sales / Received, Expense into All / Bought / Spent; both have search, drop-down filters (branch, item, category, vendor, paid by), a tappable breakdown and the entries by day. Profit shows the statement, Closing profit and profit by item. The cash and bank books are a separate screen from the menu. Two columns from 860px of width, one below it. Implemented in `AnalysisWorkspace.tsx`, `ProfitReport.tsx` and `BooksWorkspace.tsx`.
 
 Scope: Central Kitchen monthly and date-range reports. Mode: Operate. Owner and kitchen staff trace goods, purchases and cash for the selected period to recorded entries. The approved HTML Report workspace is the code-led composition reference; no new visual world or concept round is needed.
 Date-range extension (2026-10-08): Reports also accept any inclusive start/end dates through today in India time. Phones place the month/range picker beside Filters rather than above the KPIs. Compact flat KPI cards replace the slim strip, explicitly requested by the user; desktop retains their small existing-library icons. A bounded popup calendar provides start/end selection, previous/next calendar months, a This month reset, Cancel and Apply. Editing a draft never fetches; Apply updates the KPIs, rows, filter options and CSV together. Invalid/reversed ranges cannot apply, future days cannot be selected, and current-month default remains month to date. This is a local surface extension of the incumbent Kitchen Ledger system.

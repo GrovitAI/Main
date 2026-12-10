@@ -3,6 +3,8 @@
  * a month are paid offs; a half day is half; Absent, leave beyond the two, and days not marked are
  * unpaid; the month's advances come off in full, and so does what was already paid as salary.
  */
+import type { KitchenEntry, KitchenMode } from '@/lib/pos/kitchen-types';
+
 export const SALARY_DAY_BASIS = 30;
 export const PAID_OFFS_PER_MONTH = 2;
 
@@ -46,6 +48,32 @@ export function salaryDays(from: string, to: string, today: string): number {
   const end = to < today ? to : today;
   if (end < from) return 0;
   return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1;
+}
+
+/** One payment to a person: an advance, or salary paid. */
+export type SalaryPayment = { id: string; date: string; amount: number; how: string; note: string; advance: boolean };
+
+type PaymentEntry = Pick<KitchenEntry, 'id' | 'type' | 'entry_date' | 'created_at' | 'amount' | 'paid' | 'mode' | 'category' | 'note' | 'voided_at' | 'roster_id'>;
+
+const HOW: Record<KitchenMode, string> = { cash: 'Cash', upi: 'UPI', bank: 'Bank' };
+
+/**
+ * Task 361: the entries behind a person's two totals, oldest first. The same rule as
+ * kitchen_salary_month: every expense naming them counts, and a category with "advance" in it is
+ * an advance.
+ */
+export function salaryPayments(entries: readonly PaymentEntry[], rosterId: string): SalaryPayment[] {
+  return entries
+    .filter((e) => e.type === 'spent' && e.voided_at === null && e.roster_id === rosterId)
+    .sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.created_at.localeCompare(b.created_at))
+    .map((e) => ({
+      id: e.id,
+      date: e.entry_date,
+      amount: e.amount,
+      how: e.paid ? HOW[e.mode ?? 'cash'] : 'Pay later',
+      note: e.note ?? '',
+      advance: (e.category ?? '').toLowerCase().includes('advance'),
+    }));
 }
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

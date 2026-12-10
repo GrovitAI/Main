@@ -6,6 +6,8 @@ import { useFocusEffect } from 'expo-router';
 import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react-native';
 import { Text } from '@/components/ui/Typography';
 import { Empty, GhostButton, Notice, PrimaryButton, SearchBox, SkeletonRows, TextField, useDesktopDensity, useEnterOnChange } from '@/components/kitchen/ui';
+import { StaffSalaryDetail } from '@/components/kitchen/StaffSalary';
+import { useKitchenAccess } from '@/lib/pos/use-kitchen-store';
 import { colors, semantic } from '@/lib/pos/brand';
 import { kitchenCalendarDays, kitchenMonthLabel, kitchenToday, shiftKitchenMonth } from '@/lib/pos/kitchen-analytics-utils';
 import { attendanceDateLabel, attendanceMonthCounts, attendanceStaff } from '@/lib/pos/kitchen-attendance-utils';
@@ -40,6 +42,12 @@ function Swatch({ status }: { status: AttendanceStatus }) {
 export function MonthlyAttendance({ header, onLockChange }: { header: ReactElement; onLockChange: (locked: boolean) => void }) {
   const desktop = useDesktopDensity();
   const today = kitchenToday();
+  // Task 361: the chosen person's salary for the month, for logins that see money.
+  const access = useKitchenAccess();
+  const maySalary = access.can('money.view');
+  const [paneWidth, setPaneWidth] = useState(0);
+  const beside = desktop && paneWidth >= 640;
+  const [marks, setMarks] = useState(0);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [data, setData] = useState<KitchenAttendanceDay | null>(null);
   const [loading, setLoading] = useState(true);
@@ -88,6 +96,7 @@ export function MonthlyAttendance({ header, onLockChange }: { header: ReactEleme
         const confirmed = result.data;
         setData(current => current ? { ...current, attendance: [...current.attendance.filter(row => row.roster_id !== confirmed.roster_id || row.attendance_date !== confirmed.attendance_date), confirmed] } : current);
         setDraft({ status: confirmed.status, note: confirmed.note });
+        setMarks(value => value + 1);
         setSaved(`${attendanceDateLabel(confirmed.attendance_date)}: ${labels[confirmed.status]} saved.`);
       } else setError(result.error);
     }
@@ -108,11 +117,16 @@ export function MonthlyAttendance({ header, onLockChange }: { header: ReactEleme
     </View>
     <Text className="text-xs leading-4 text-text-secondary">Select staff, then a day to mark or correct it. Unmarked is not absent.{month === today.slice(0, 7) ? ` Through ${attendanceDateLabel(today)}.` : ''}</Text>
   </View>;
+  const salary = person && maySalary ? <View testID="month-salary">
+    <Text accessibilityRole="header" className="pb-1 text-base font-bold text-text-primary">Salary · {kitchenMonthLabel(month)}</Text>
+    <StaffSalaryDetail key={person.id} rosterId={person.id} month={month} refresh={marks} mayEdit={access.can('setup.roster')} />
+  </View> : null;
   const calendar = person ? <Animated.View style={calendarEnter}><View className="gap-2 rounded-xl border border-border-soft bg-surface-elevated p-3">
     <View className="flex-row items-center gap-2">
       {!desktop ? <Pressable className={button} disabled={locked} accessibilityRole="button" accessibilityLabel="Back to month staff" onPress={() => choosePerson(null)}><ArrowLeft size={18} color={colors.primary} /></Pressable> : null}
       <View className="min-w-0 flex-1"><Text accessibilityRole="header" className="text-lg font-bold text-text-primary">{person.name}</Text><Text className="text-xs text-text-secondary">{person.job_title || 'Kitchen staff'}{person.is_active ? '' : ' · Archived'}</Text></View>
     </View>
+    {salary && !beside ? <View className="border-y border-border-soft py-2">{salary}</View> : null}
     <View className="flex-row flex-wrap gap-x-3 gap-y-1">{LEGEND.map(status => <View key={status} className="flex-row items-center gap-1"><Swatch status={status} /><Text className="text-xs text-text-secondary">{labels[status]}</Text></View>)}</View>
     {!person.is_active ? <Text className="text-xs text-text-secondary">Only recorded days can be corrected for archived staff.</Text> : null}
     <View className="flex-row">{['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(day => <Text key={day} className="flex-1 py-1 text-center text-xs font-semibold text-text-secondary">{day}</Text>)}</View>
@@ -143,6 +157,10 @@ export function MonthlyAttendance({ header, onLockChange }: { header: ReactEleme
     </View> : <Text className="py-2 text-sm text-text-secondary">Choose a day in the calendar.</Text>}
     {!date ? feedback : null}
   </View></Animated.View> : <Empty title="Select a staff member" body="Their month calendar and attendance totals will appear here." />;
+  const detail = salary && beside ? <View className="flex-row items-start gap-4">
+    <View className="min-w-0 flex-1">{calendar}</View>
+    <View className="w-[320px] rounded-xl border border-border-soft bg-surface-elevated p-3">{salary}</View>
+  </View> : calendar;
   const rosterHeader = <View className="gap-2 pb-2"><SearchBox value={query} onChange={setQuery} placeholder="Search month staff" /><Text className="text-xs text-text-secondary">{people.length} staff</Text></View>;
   const empty = loading ? <SkeletonRows count={4} height={64} label="Loading month attendance" /> : error && !data ? <Empty title="Month unavailable" body="Retry to load the complete month." action={<GhostButton label="Retry month attendance" onPress={() => void load()} />} /> : <Empty title={query ? 'No matching staff' : 'No staff in this month'} body={query ? 'Try another name or role.' : 'Add kitchen staff using Add staff.'} action={query ? <GhostButton label="Reset month search" onPress={() => setQuery('')} /> : undefined} />;
   const roster = <FlatList className="flex-1" keyboardShouldPersistTaps="handled" data={loading ? [] : people} keyExtractor={member => member.id} extraData={{ personId, locked, summaries }} ListHeaderComponent={rosterHeader} ListEmptyComponent={empty} renderItem={({ item }) => {
@@ -150,6 +168,6 @@ export function MonthlyAttendance({ header, onLockChange }: { header: ReactEleme
     return <Animated.View style={rosterEnter}><Pressable testID={`month-staff-${item.id}`} disabled={locked} accessibilityRole="button" accessibilityLabel={`Month attendance for ${item.name}`} accessibilityState={{ selected: item.id === personId, disabled: locked }} onPress={() => choosePerson(item.id)} className={`min-h-12 gap-1 border-b border-border-soft px-3 py-3 web:focus-visible:border-primary ${item.id === personId ? 'bg-accent-soft' : 'bg-surface-elevated hover:bg-surface-tint active:bg-accent-soft'}`}><Text className="text-base font-semibold text-text-primary">{item.name}</Text><Text className="text-xs text-text-secondary">{item.job_title || 'Kitchen staff'}{item.is_active ? '' : ' · Archived'}</Text>{counts ? <View className="flex-row flex-wrap gap-x-3 gap-y-1">{LEGEND.map(status => <View key={status} className="flex-row items-center gap-1"><Swatch status={status} /><Text className="text-xs text-text-secondary">{labels[status]} <Text className="font-semibold text-text-primary">{counts[status]}</Text></Text></View>)}</View> : null}</Pressable></Animated.View>;
   }} />;
   return <View className="w-full max-w-[1120px] flex-1 self-center px-4 pb-6">
-    {desktop ? <>{toolbar}{!person ? feedback : null}<View className="min-h-0 flex-1 flex-row gap-4"><View className="w-[352px]">{roster}</View><FlatList className="min-w-0 flex-1" data={[]} renderItem={() => null} ListHeaderComponent={loading ? null : calendar} keyboardShouldPersistTaps="handled" /></View></> : person && !loading ? <FlatList data={[]} renderItem={() => null} ListHeaderComponent={<>{toolbar}{calendar}</>} keyboardShouldPersistTaps="handled" /> : <View className="flex-1">{toolbar}{feedback}{roster}</View>}
+    {desktop ? <>{toolbar}{!person ? feedback : null}<View className="min-h-0 flex-1 flex-row gap-4"><View className="w-[352px]">{roster}</View><FlatList className="min-w-0 flex-1" data={[]} renderItem={() => null} ListHeaderComponent={loading ? null : detail} keyboardShouldPersistTaps="handled" onLayout={event => setPaneWidth(event.nativeEvent.layout.width)} /></View></> : person && !loading ? <FlatList data={[]} renderItem={() => null} ListHeaderComponent={<>{toolbar}{detail}</>} keyboardShouldPersistTaps="handled" /> : <View className="flex-1">{toolbar}{feedback}{roster}</View>}
   </View>;
 }
