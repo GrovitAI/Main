@@ -21,7 +21,7 @@ export type SettingsEntry = {
 export type SettingsAccess = { manager: boolean; admin: boolean; owner: boolean; finance: boolean };
 
 export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
-  { id: 'printers', pane: 'printers', title: 'Printers', detail: 'Bill and kitchen printers on the counter PC', keywords: ['printer', 'print', 'thermal', 'printnode', 'refresh', 'online', 'offline'], who: 'all' },
+  { id: 'printers', pane: 'printers', title: 'Printers', detail: 'Bill and kitchen printers on the counter PC', keywords: ['printer', 'print', 'thermal', 'printnode', 'print agent', 'localhost', 'refresh', 'online', 'offline'], who: 'all' },
   { id: 'printer-use', pane: 'printers', title: 'Printer in use', detail: 'Switch a printer on or off for the till', keywords: ['printer', 'enable', 'disable', 'active'], who: 'all' },
   { id: 'printer-role', pane: 'printers', title: 'What a printer prints', detail: 'Bills or kitchen orders', keywords: ['printer', 'bills', 'kitchen', 'kot', 'ticket', 'role'], who: 'all' },
   { id: 'printer-main', pane: 'printers', title: 'Main bill printer', detail: 'Where bills go when several printers print bills', keywords: ['printer', 'default', 'bill'], who: 'all' },
