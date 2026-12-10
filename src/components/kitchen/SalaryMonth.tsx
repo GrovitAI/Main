@@ -4,11 +4,12 @@ import { FlatList, Pressable, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react-native';
 import { Text } from '@/components/ui/Typography';
-import { Empty, Notice, PrimaryButton, Row, SearchBox, Sheet, SkeletonRows, TextField, useDesktopDensity } from '@/components/kitchen/ui';
+import { Empty, Notice, Row, SearchBox, SkeletonRows, useDesktopDensity } from '@/components/kitchen/ui';
+import { StaffSalarySheet } from '@/components/kitchen/StaffSalary';
 import { colors, semantic } from '@/lib/pos/brand';
 import { kitchenMonthLabel, kitchenMonthRange, kitchenToday, shiftKitchenMonth } from '@/lib/pos/kitchen-analytics-utils';
-import { cleanTypedNumber, formatMoney, matchesSearch } from '@/lib/pos/kitchen-utils';
-import { fetchKitchenSalaryMonth, setKitchenStaffSalary } from '@/lib/pos/kitchen-salary-service';
+import { formatMoney, matchesSearch } from '@/lib/pos/kitchen-utils';
+import { fetchKitchenSalaryMonth } from '@/lib/pos/kitchen-salary-service';
 import { PAID_OFFS_PER_MONTH, SALARY_DAY_BASIS, salaryDays, salaryFigures, type SalaryFigures, type SalaryMonth as Month, type SalaryPerson } from '@/lib/pos/kitchen-salary-utils';
 
 const control = 'min-h-12 min-w-12 flex-row items-center justify-center gap-2 rounded-xl px-3 hover:bg-accent-soft active:opacity-60 web:focus-visible:border web:focus-visible:border-primary';
@@ -49,10 +50,7 @@ export function SalaryMonth({ header, mayEdit }: { header: ReactElement; mayEdit
   const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [query, setQuery] = useState('');
-  const [editing, setEditing] = useState<SalaryPerson | null>(null);
-  const [amount, setAmount] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [opened, setOpened] = useState<{ rosterId: string; name: string } | null>(null);
   const range = kitchenMonthRange(month);
 
   useEffect(() => {
@@ -79,19 +77,8 @@ export function SalaryMonth({ header, mayEdit }: { header: ReactElement; mayEdit
   }), { earned: 0, advances: 0, paid: 0, due: 0 }), [lines]);
   const unset = lines.filter((l) => l.person.monthlySalary === null).length;
 
-  const startEdit = (p: SalaryPerson) => { if (!mayEdit) return; setEditing(p); setAmount(p.monthlySalary === null ? '' : String(p.monthlySalary)); setSaveError(null); };
-  const typed = Number(amount);
-  const changed = !!editing && amount.trim() !== '' && Number.isFinite(typed) && typed !== editing.monthlySalary;
-  const save = async () => {
-    if (!editing || !changed || saving) return;
-    setSaving(true);
-    setSaveError(null);
-    const res = await setKitchenStaffSalary(editing.rosterId, typed);
-    setSaving(false);
-    if (res.error) { setSaveError(res.error); return; }
-    setEditing(null);
-    setRefresh((n) => n + 1);
-  };
+  // Task 361: a name opens the month's detail; the salary is set from there.
+  const open = (p: SalaryPerson) => setOpened({ rosterId: p.rosterId, name: p.name });
 
   const controls = (
     <View className="gap-3 pb-3 pt-2">
@@ -138,11 +125,11 @@ export function SalaryMonth({ header, mayEdit }: { header: ReactElement; mayEdit
         onRefresh={() => setRefresh((n) => n + 1)}
         ListEmptyComponent={loading ? <SkeletonRows count={4} height={56} label="Loading salaries" /> : error ? null : <Empty title={query ? 'No matching staff' : 'No staff yet'} body={query ? undefined : 'Add kitchen staff under Staff.'} />}
         renderItem={({ item: l }) => {
-          const label = `${l.person.name}, ${l.f.due === null ? 'no salary set' : `${formatMoney(l.f.due)} to pay`}${mayEdit ? '. Opens the salary' : ''}`;
+          const label = `${l.person.name}, ${l.f.due === null ? 'no salary set' : `${formatMoney(l.f.due)} to pay`}. Opens the salary details`;
           const note = exceptions(l);
           return desktop ? (
-            <Pressable onPress={() => startEdit(l.person)} disabled={!mayEdit} accessibilityRole={mayEdit ? 'button' : undefined} accessibilityLabel={label}
-              className={`min-h-[52px] flex-row items-center gap-3 border-b border-border-soft bg-surface-elevated px-3 py-2 ${mayEdit ? 'hover:bg-surface-tint active:bg-surface-tint' : ''}`}>
+            <Pressable onPress={() => open(l.person)} accessibilityRole="button" accessibilityLabel={label}
+              className="min-h-[52px] flex-row items-center gap-3 border-b border-border-soft bg-surface-elevated px-3 py-2 hover:bg-surface-tint active:bg-surface-tint">
               <View className="min-w-0 flex-1">
                 <Text className="text-sm font-bold text-text-primary" numberOfLines={1}>{l.person.name}{l.person.isActive ? '' : ' (archived)'}</Text>
                 {note ? <Text className="text-xs font-semibold text-text-secondary" numberOfLines={1}>{note}</Text> : null}
@@ -159,16 +146,11 @@ export function SalaryMonth({ header, mayEdit }: { header: ReactElement; mayEdit
               subtitle={[l.person.monthlySalary === null ? 'No salary set' : `${half(l.f.payableDays)} of ${l.f.days} days · earned ${formatMoney(l.f.earned ?? 0)}`, note].filter(Boolean).join(' · ')}
               right={l.f.due === null ? undefined : formatMoney(Math.abs(l.f.due))}
               rightSub={l.f.due === null ? (mayEdit ? 'Set salary' : undefined) : l.f.due < 0 ? 'paid ahead' : 'to pay'}
-              onPress={mayEdit ? () => startEdit(l.person) : undefined} accessibilityLabel={label} />
+              onPress={() => open(l.person)} accessibilityLabel={label} />
           );
         }}
       />
-      <Sheet visible={editing !== null} onClose={() => setEditing(null)} title={editing ? `Monthly salary · ${editing.name}` : 'Monthly salary'} dirty={changed}>
-        <TextField label="Monthly salary" value={amount} onChange={(t) => setAmount(cleanTypedNumber(t, 2))} keyboardType="decimal-pad" prefix="₹" big autoFocus placeholder="0" />
-        {editing && typed > 0 ? <Text className="mt-2 text-xs font-semibold text-text-secondary">{formatMoney(typed / SALARY_DAY_BASIS)} a day</Text> : null}
-        {saveError ? <Notice text={saveError} /> : null}
-        <View className="mt-4"><PrimaryButton label="Save" onPress={() => void save()} disabled={!changed} loading={saving} reason={changed ? undefined : 'Enter the salary'} /></View>
-      </Sheet>
+      <StaffSalarySheet person={opened} month={month} mayEdit={mayEdit} onClose={() => setOpened(null)} onSaved={() => setRefresh((n) => n + 1)} />
     </>
   );
 }

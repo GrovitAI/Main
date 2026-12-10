@@ -1,4 +1,4 @@
-import { PAID_OFFS_PER_MONTH, SALARY_DAY_BASIS, parseSalaryMonth, salaryDays, salaryFigures, type SalaryPerson } from '../kitchen-salary-utils';
+import { PAID_OFFS_PER_MONTH, SALARY_DAY_BASIS, parseSalaryMonth, salaryDays, salaryFigures, salaryPayments, type SalaryPerson } from '../kitchen-salary-utils';
 
 // Task 327: the owner's salary rules.
 const person = (over: Partial<SalaryPerson> = {}): SalaryPerson => ({
@@ -47,5 +47,28 @@ describe('salary for a month', () => {
     expect(m.staff[0]).toMatchObject({ monthlySalary: 24000, halfDay: 2, advances: 2000, paid: 5000 });
     expect(m.staff[1]?.monthlySalary).toBeNull();
     expect(() => parseSalaryMonth({ staff: [{ name: 'x' }] })).toThrow();
+  });
+});
+
+describe('Task 361: the payments behind a person’s totals', () => {
+  const entry = (over: Record<string, unknown>) => ({
+    id: 'a', type: 'spent' as const, entry_date: '2026-12-02', created_at: '2026-12-02T05:00:00Z', amount: 2000,
+    paid: true, mode: 'cash' as const, category: 'Salary advance', note: null, voided_at: null, roster_id: 'p1', ...over,
+  });
+  it('lists one person’s expenses oldest first and marks the advances', () => {
+    const list = salaryPayments([
+      entry({ id: 'later', entry_date: '2026-12-09', category: 'Salaries', mode: 'upi', note: 'Part' }),
+      entry({ id: 'first' }),
+      entry({ id: 'other', roster_id: 'p2' }),
+      entry({ id: 'deleted', voided_at: '2026-12-03T00:00:00Z' }),
+      entry({ id: 'buy', type: 'bought' }),
+    ], 'p1');
+    expect(list.map((p) => [p.id, p.advance, p.how, p.note])).toEqual([
+      ['first', true, 'Cash', ''],
+      ['later', false, 'UPI', 'Part'],
+    ]);
+  });
+  it('says Pay later for one not paid yet', () => {
+    expect(salaryPayments([entry({ paid: false, mode: null })], 'p1')[0].how).toBe('Pay later');
   });
 });
