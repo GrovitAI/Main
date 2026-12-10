@@ -8,8 +8,8 @@ export type Printer = {
   branch_id: string;
   name: string;
   type: string;             // e.g. 'epson_thermal'
-  connection: string;       // 'network' | 'usb'
-  ip_address: string | null;
+  connection: string;       // 'printnode' | 'agent' | 'network' | 'usb'
+  ip_address: string | null; // PrintNode id, the Windows name for 'agent', or an IP address
   port: number;             // default 9100
   paper_width: string;      // '80mm' | '58mm'
   printer_role: string;     // 'bill' | 'kitchen'
@@ -247,5 +247,61 @@ export async function syncPrintNodePrinters(
   } catch (err) {
     console.error('syncPrintNodePrinters failed', err);
     return { data: null, error: 'Unable to sync PrintNode printers. Please try again.' };
+  }
+}
+
+/** Windows' own "printers" that write a file instead of paper. */
+const FILE_PRINTER = /print to pdf|xps document writer|onenote|^fax$|^send to|anydesk/i;
+
+/**
+ * Task 360: saves the printers the print agent found on this computer, switched
+ * off. One that is already listed under the same name (usually from PrintNode)
+ * is left alone: it prints through the agent on this computer by itself.
+ */
+export async function syncAgentPrinters(names: string[]): Promise<ServiceResult<void>> {
+  clearPrinterCache();
+  try {
+    const { tenant_id, branch_id } = getTenantContext();
+
+    const { data, error } = await supabase
+      .from('printers')
+      .select('name, connection, ip_address')
+      .eq('tenant_id', tenant_id)
+      .eq('branch_id', branch_id);
+
+    if (error) {
+      return { data: null, error: 'Unable to add the printers on this computer.' };
+    }
+
+    const known = new Set<string>();
+    for (const row of (data ?? []) as Pick<Printer, 'name' | 'connection' | 'ip_address'>[]) {
+      known.add(row.name.trim().toLowerCase());
+      if (row.connection === 'agent' && row.ip_address) known.add(row.ip_address.trim().toLowerCase());
+    }
+    const fresh = names.filter((name) => !FILE_PRINTER.test(name.trim()) && !known.has(name.trim().toLowerCase()));
+    if (fresh.length === 0) return { data: undefined, error: null };
+
+    const { error: insertError } = await supabase.from('printers').insert(
+      fresh.map((name) => ({
+        tenant_id,
+        branch_id,
+        name,
+        type: 'epson_thermal',
+        connection: 'agent',
+        ip_address: name,
+        port: 9100,
+        paper_width: '80mm',
+        printer_role: 'bill',
+        is_default: false,
+        is_active: false,
+      }))
+    );
+    if (insertError) {
+      return { data: null, error: 'Unable to add the printers on this computer.' };
+    }
+
+    return { data: undefined, error: null };
+  } catch {
+    return { data: null, error: 'Unable to add the printers on this computer.' };
   }
 }

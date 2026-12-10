@@ -6,8 +6,9 @@ import { ChefHat, Info, Landmark, Printer as PrinterIcon, QrCode, ReceiptText, S
 import { Text } from '@/components/ui/Typography';
 import { brand, colors, semantic } from '@/lib/pos/brand';
 import { FINANCE_MODULE_ENABLED, KITCHEN_HOME } from '@/lib/pos/tab-config';
-import { fetchPrinters, savePrinter, deletePrinter, syncPrintNodePrinters, type Printer } from '@/lib/pos/printer-db-service';
+import { fetchPrinters, savePrinter, deletePrinter, syncAgentPrinters, syncPrintNodePrinters, type Printer } from '@/lib/pos/printer-db-service';
 import { printerService, fetchPrintNodePrinters, type PrintNodePrinter } from '@/lib/printer/printer-service';
+import { getAgentPrinters, localPrinterName, type AgentPrinter } from '@/lib/printer/print-agent-service';
 import { ApprovalPoliciesScreen } from '@/components/settings/ApprovalPoliciesScreen';
 import { QrTablesSettings } from '@/components/settings/QrTablesSettings';
 import { FinanceAccountsCard } from '@/components/finance/FinanceAccountsCard';
@@ -58,10 +59,14 @@ export default function SettingsScreen() {
   const [receiptFooter, setReceiptFooter] = useState('');
   const [printNodePrinters, setPrintNodePrinters] = useState<PrintNodePrinter[]>([]);
   const [testingPrinterId, setTestingPrinterId] = useState<string | null>(null);
+  // Task 360: the printers of the print agent on this computer; null when there is none.
+  const [agentPrinters, setAgentPrinters] = useState<AgentPrinter[] | null>(null);
 
   const loadPrinters = async (shouldSync = false) => {
     setLoading(true);
     setFormError(null);
+    const agentLook = getAgentPrinters(shouldSync);
+    let cloudError: string | null = null;
     try {
       // 1. Live printers from PrintNode, 2. synchronised into the database when asked.
       const pnPrinters = await fetchPrintNodePrinters();
@@ -71,8 +76,16 @@ export default function SettingsScreen() {
         if (result.error) setFormError(`Printers could not be synchronised: ${result.error}`);
       }
     } catch (err) {
-      setFormError(getErrorMessage(err) || 'Could not reach PrintNode. Check the counter PC, then refresh.');
+      cloudError = getErrorMessage(err) || 'Could not reach PrintNode. Check the counter PC, then refresh.';
     }
+    const found = await agentLook;
+    setAgentPrinters(found);
+    if (found && shouldSync) {
+      const result = await syncAgentPrinters(found.map((p) => p.name));
+      if (result.error) setFormError(result.error);
+    }
+    // A computer that prints through its own agent does not need PrintNode to answer.
+    if (cloudError && !found) setFormError(cloudError);
     // 3. The saved printer settings.
     const res = await fetchPrinters();
     if (res.data) setPrinters(res.data);
@@ -102,7 +115,7 @@ export default function SettingsScreen() {
     }
   };
   const removePrinter = (printer: Printer) => {
-    confirmAction('Remove this printer?', `${printer.name} leaves the list. Refresh brings it back from PrintNode.`, 'Remove', () => {
+    confirmAction('Remove this printer?', `${printer.name} leaves the list. Refresh brings it back.`, 'Remove', () => {
       void (async () => {
         setSubmitting(true); setSuccessMsg(null); setFormError(null);
         try {
@@ -122,8 +135,8 @@ export default function SettingsScreen() {
     setSuccessMsg(null);
     setFormError(null);
     try {
-      await printerService.testPrinter(printer);
-      setSuccessMsg(`Test print sent to ${printer.name}.`);
+      const route = await printerService.testPrinter(printer);
+      setSuccessMsg(`Test print sent to ${printer.name}${route === 'this computer' || route === 'PrintNode' ? ` through ${route}` : ''}.`);
     } catch (err) {
       setFormError(getErrorMessage(err) || 'Could not send the test print.');
     } finally {
@@ -132,7 +145,9 @@ export default function SettingsScreen() {
   };
 
   const liveOf = (printer: Printer): PrintNodePrinter | undefined => printNodePrinters.find((p) => String(p.id) === printer.ip_address);
-  const online = printers.filter((p) => liveOf(p)?.state === 'online').length;
+  const isLocal = (printer: Printer): boolean => localPrinterName(printer, printers, agentPrinters) !== null;
+  const isUp = (printer: Printer): boolean => isLocal(printer) || liveOf(printer)?.state === 'online';
+  const online = printers.filter(isUp).length;
   const billPrinter = printers.find((p) => p.is_active && p.printer_role === 'bill' && p.is_default) ?? printers.find((p) => p.is_active && p.printer_role === 'bill');
   const kitchenPrinter = printers.find((p) => p.is_active && p.printer_role === 'kitchen');
   const printingLine = loading && printers.length === 0 ? 'Checking printers…'
@@ -232,16 +247,17 @@ export default function SettingsScreen() {
   const printersPage = (
     <View>
       <View className="flex-row items-center justify-between gap-3">
-        <Text className="min-w-0 flex-1 text-[13px] font-semibold text-text-secondary">From PrintNode on the counter PC. {printers.length ? `${online} of ${printers.length} online.` : ''}</Text>
+        <Text className="min-w-0 flex-1 text-[13px] font-semibold text-text-secondary">{agentPrinters ? 'Print agent running on this computer.' : 'From PrintNode on the counter PC.'} {printers.length ? `${online} of ${printers.length} online.` : ''}</Text>
         {loading ? <ActivityIndicator size="small" color={colors.primary} /> : <LinkButton label="Refresh" onPress={() => void loadPrinters(true)} />}
       </View>
       {feedback}
       {printers.length === 0 && !loading ? (
-        <Card style={{ marginTop: 12 }}><Empty title="No printers yet" body="Install PrintNode on the counter PC and connect the printers, then refresh here." action={<LinkButton label="Refresh" onPress={() => void loadPrinters(true)} />} /></Card>
+        <Card style={{ marginTop: 12 }}><Empty title="No printers yet" body="Start PrintNode or Grovit Print Agent on the counter PC, then refresh." action={<LinkButton label="Refresh" onPress={() => void loadPrinters(true)} />} /></Card>
       ) : null}
       {printers.map((printer) => {
         const live = liveOf(printer);
-        const isOnline = live?.state === 'online';
+        const isOnline = isUp(printer);
+        const where = isLocal(printer) || printer.connection === 'agent' ? 'This computer' : live?.computer?.name;
         return (
           <Card key={printer.id} padded={false} style={{ marginTop: 12, overflow: 'hidden' }}>
             <View className="flex-row items-center gap-3 px-3.5 pt-3.5">
@@ -250,7 +266,7 @@ export default function SettingsScreen() {
                 <Text className="text-[15px] font-bold text-text-primary" numberOfLines={1}>{printer.name}</Text>
                 <View className="flex-row items-center gap-1.5">
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isOnline ? semantic.success : colors.border }} />
-                  <Text className="text-xs font-semibold text-text-secondary" numberOfLines={1}>{isOnline ? 'Online' : 'Offline'}{live?.computer?.name ? ` · ${live.computer.name}` : ''}</Text>
+                  <Text className="text-xs font-semibold text-text-secondary" numberOfLines={1}>{isOnline ? 'Online' : 'Offline'}{where ? ` · ${where}` : ''}</Text>
                 </View>
               </View>
             </View>
