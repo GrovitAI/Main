@@ -31,6 +31,7 @@ const ROUTES: [string, () => unknown][] = [
   ['central-kitchen/purchase-categories', () => require('@/app/central-kitchen/purchase-categories')],
   ['central-kitchen/(tabs)/invoices', () => require('@/app/central-kitchen/(tabs)/invoices')],
   ['central-kitchen/money', () => require('@/app/central-kitchen/money')],
+  ['central-kitchen/books', () => require('@/app/central-kitchen/books')],
 ];
 
 jest.mock('@react-native-async-storage/async-storage', () =>
