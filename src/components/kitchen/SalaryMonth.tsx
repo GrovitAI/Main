@@ -10,7 +10,7 @@ import { colors, semantic } from '@/lib/pos/brand';
 import { kitchenMonthLabel, kitchenMonthRange, kitchenToday, shiftKitchenMonth } from '@/lib/pos/kitchen-analytics-utils';
 import { formatMoney, matchesSearch } from '@/lib/pos/kitchen-utils';
 import { fetchKitchenSalaryMonth } from '@/lib/pos/kitchen-salary-service';
-import { PAID_OFFS_PER_MONTH, SALARY_DAY_BASIS, salaryDays, salaryFigures, type SalaryFigures, type SalaryMonth as Month, type SalaryPerson } from '@/lib/pos/kitchen-salary-utils';
+import { SALARY_DAY_BASIS, salaryDays, salaryFigures, type SalaryFigures, type SalaryMonth as Month, type SalaryPerson } from '@/lib/pos/kitchen-salary-utils';
 
 const control = 'min-h-12 min-w-12 flex-row items-center justify-center gap-2 rounded-xl px-3 hover:bg-accent-soft active:opacity-60 web:focus-visible:border web:focus-visible:border-primary';
 const tabular = { fontVariant: ['tabular-nums' as const] };
@@ -37,8 +37,9 @@ function Tile({ label, value, tone }: { label: string; value: string; tone?: str
 }
 
 /**
- * Task 327: each person's salary for a month from the attendance. Salary ÷ 30 a day; two days of
- * Leave are paid offs; a half day is half; Absent, further leave and days not marked are unpaid.
+ * Task 327: each person's salary for a month from the attendance. Salary ÷ 30 a day; Leave is paid
+ * up to the person's own number of days (task 363); a half day is half; Absent, further leave and
+ * days not marked are unpaid.
  * The month's Salary advance and Salaries payments for the person come off in full.
  */
 export function SalaryMonth({ header, mayEdit }: { header: ReactElement; mayEdit: boolean }) {
@@ -98,7 +99,7 @@ export function SalaryMonth({ header, mayEdit }: { header: ReactElement; mayEdit
         </View>
       ) : null}
       <Text className="text-xs font-semibold text-text-secondary">
-        Day = salary ÷ {SALARY_DAY_BASIS} · {PAID_OFFS_PER_MONTH} leave days paid · half day ½ · advances come off in full{days < 31 && month === today.slice(0, 7) ? ` · up to today (${days} days)` : ''}
+        Day = salary ÷ {SALARY_DAY_BASIS} · paid leave set per person · half day ½ · advances come off in full{days < 31 && month === today.slice(0, 7) ? ` · up to today (${days} days)` : ''}
       </Text>
       {error ? <Notice text={error} /> : null}
       {unset > 0 && mayEdit ? <Notice tone="neutral" text={`${unset} without a salary. Tap a name to set it.`} /> : null}

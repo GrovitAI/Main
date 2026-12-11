@@ -4,7 +4,7 @@ import { kitchenBranch } from '@/lib/pos/kitchen-service';
 import type { ServiceResult } from '@/lib/pos/kitchen-types';
 import { parseSalaryMonth, type SalaryMonth } from '@/lib/pos/kitchen-salary-utils';
 
-/** Task 327: salaries, through the two kitchen functions (the salary table has no direct access). */
+/** Task 327: salaries, through the kitchen functions (the salary table has no direct access). */
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 function scope(): { p_tenant_id: string; p_branch_id: string } {
   return { p_tenant_id: getTenantContext().tenant_id, p_branch_id: kitchenBranch().id };
@@ -25,6 +25,18 @@ export async function fetchKitchenSalaryMonth(from: string, to: string): Promise
     return { data: parseSalaryMonth(data), error: null };
   } catch (error) {
     return { data: null, error: explain(error, 'Unable to load salaries. Please retry.') };
+  }
+}
+
+/** Task 363: how many Leave days a month this person is paid for. */
+export async function setKitchenStaffPaidLeave(rosterId: string, days: number): Promise<ServiceResult<true>> {
+  try {
+    if (!Number.isInteger(days) || days < 0 || days > 31) return { data: null, error: 'Enter paid leave from 0 to 31 days.' };
+    const { error } = await supabase.rpc('kitchen_set_staff_paid_leave', { ...scope(), p_roster_id: rosterId, p_days: days });
+    if (error) return { data: null, error: explain(error, 'Unable to save the paid leave. Please retry.') };
+    return { data: true, error: null };
+  } catch (error) {
+    return { data: null, error: explain(error, 'Unable to save the paid leave. Please retry.') };
   }
 }
 

@@ -1,15 +1,15 @@
-import { PAID_OFFS_PER_MONTH, SALARY_DAY_BASIS, parseSalaryMonth, salaryDays, salaryFigures, salaryPayments, type SalaryPerson } from '../kitchen-salary-utils';
+import { DEFAULT_PAID_LEAVE_DAYS, SALARY_DAY_BASIS, parseSalaryMonth, salaryDays, salaryFigures, salaryPayments, type SalaryPerson } from '../kitchen-salary-utils';
 
 // Task 327: the owner's salary rules.
 const person = (over: Partial<SalaryPerson> = {}): SalaryPerson => ({
-  rosterId: 'r', name: 'Ravi', jobTitle: 'Cook', isActive: true, monthlySalary: 24000,
+  rosterId: 'r', name: 'Ravi', jobTitle: 'Cook', isActive: true, monthlySalary: 24000, paidLeaveDays: 2,
   present: 24, halfDay: 2, leave: 3, absent: 2, advances: 2000, paid: 5000, ...over,
 });
 
 describe('salary for a month', () => {
   it('uses salary ÷ 30 a day, pays two leave days, halves a half day and takes off advances and payments', () => {
     expect(SALARY_DAY_BASIS).toBe(30);
-    expect(PAID_OFFS_PER_MONTH).toBe(2);
+    expect(DEFAULT_PAID_LEAVE_DAYS).toBe(2);
     const f = salaryFigures(person(), 31);
     expect([f.paidOffs, f.unpaidOffs, f.unmarked, f.unpaidDays, f.payableDays, f.dayRate]).toEqual([2, 1, 0, 4, 27, 800]);
     expect(f.earned).toBe(20800);
@@ -19,6 +19,13 @@ describe('salary for a month', () => {
   it('pays the full salary when every day is worked or a paid off, whatever the month length', () => {
     expect(salaryFigures(person({ present: 26, halfDay: 0, leave: 2, absent: 0, advances: 0, paid: 0 }), 28).earned).toBe(24000);
     expect(salaryFigures(person({ present: 29, halfDay: 0, leave: 2, absent: 0, advances: 0, paid: 0 }), 31).earned).toBe(24000);
+  });
+
+  it('pays as many leave days as the person has (task 363)', () => {
+    const month = { present: 26, halfDay: 0, leave: 5, absent: 0, advances: 0, paid: 0 };
+    expect(salaryFigures(person({ ...month, paidLeaveDays: 5 }), 31)).toMatchObject({ paidOffs: 5, unpaidOffs: 0, earned: 24000 });
+    expect(salaryFigures(person({ ...month, paidLeaveDays: 4 }), 31)).toMatchObject({ paidOffs: 4, unpaidOffs: 1, earned: 23200 });
+    expect(salaryFigures(person({ ...month, paidLeaveDays: 0 }), 31)).toMatchObject({ paidOffs: 0, unpaidOffs: 5, earned: 20000 });
   });
 
   it('counts days not marked as unpaid, never below nothing, and shows what was paid ahead', () => {
@@ -40,12 +47,14 @@ describe('salary for a month', () => {
 
   it('reads the database answer in rupees', () => {
     const m = parseSalaryMonth({ from: '2026-10-01', to: '2026-10-31', unassigned_paid_paise: 150000, staff: [
-      { roster_id: 'r', name: 'Ravi', job_title: 'Cook', is_active: true, monthly_salary_paise: 2400000, present: 10, half_day: 2, leave: 3, absent: 1, advances_paise: 200000, paid_paise: 500000 },
+      { roster_id: 'r', name: 'Ravi', job_title: 'Cook', is_active: true, monthly_salary_paise: 2400000, paid_leave_days: 4, present: 10, half_day: 2, leave: 3, absent: 1, advances_paise: 200000, paid_paise: 500000 },
       { roster_id: 's', name: 'Selvam', job_title: '', is_active: false, monthly_salary_paise: null, present: 0, half_day: 0, leave: 0, absent: 0, advances_paise: 0, paid_paise: 0 },
     ] });
     expect(m.unassignedPaid).toBe(1500);
     expect(m.staff[0]).toMatchObject({ monthlySalary: 24000, halfDay: 2, advances: 2000, paid: 5000 });
     expect(m.staff[1]?.monthlySalary).toBeNull();
+    // Task 363: the days as stored, and two from a database that does not send them yet.
+    expect([m.staff[0]?.paidLeaveDays, m.staff[1]?.paidLeaveDays]).toEqual([4, 2]);
     expect(() => parseSalaryMonth({ staff: [{ name: 'x' }] })).toThrow();
   });
 });

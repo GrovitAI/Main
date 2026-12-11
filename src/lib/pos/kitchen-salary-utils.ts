@@ -1,17 +1,20 @@
 /**
- * Task 327: salary details. The owner's rules: a day is the monthly salary ÷ 30; two days of Leave
- * a month are paid offs; a half day is half; Absent, leave beyond the two, and days not marked are
- * unpaid; the month's advances come off in full, and so does what was already paid as salary.
+ * Task 327: salary details. The owner's rules: a day is the monthly salary ÷ 30; each person has a
+ * number of paid Leave days a month (task 363; two unless changed); a half day is half; Absent,
+ * leave beyond those days, and days not marked are unpaid; the month's advances come off in full,
+ * and so does what was already paid as salary.
  */
 import type { KitchenEntry, KitchenMode } from '@/lib/pos/kitchen-types';
 
 export const SALARY_DAY_BASIS = 30;
-export const PAID_OFFS_PER_MONTH = 2;
+export const DEFAULT_PAID_LEAVE_DAYS = 2;
 
 export type SalaryPerson = {
   rosterId: string; name: string; jobTitle: string; isActive: boolean;
   /** Rupees a month, or null when not set yet. */
   monthlySalary: number | null;
+  /** Days of Leave a month that are still paid. */
+  paidLeaveDays: number;
   present: number; halfDay: number; leave: number; absent: number;
   advances: number; paid: number;
 };
@@ -33,7 +36,7 @@ const paise = (n: number): number => Math.round(n * 100) / 100;
 export function salaryFigures(p: SalaryPerson, days: number): SalaryFigures {
   const marked = p.present + p.halfDay + p.leave + p.absent;
   const unmarked = Math.max(0, days - marked);
-  const paidOffs = Math.min(p.leave, PAID_OFFS_PER_MONTH);
+  const paidOffs = Math.min(p.leave, p.paidLeaveDays);
   const unpaidOffs = p.leave - paidOffs;
   const unpaidDays = Math.min(days, p.absent + p.halfDay * 0.5 + unpaidOffs + unmarked);
   const payableDays = Math.max(0, days - unpaidDays);
@@ -89,6 +92,7 @@ export function parseSalaryMonth(v: unknown): SalaryMonth {
       return {
         rosterId: row.roster_id, name: String(row.name ?? ''), jobTitle: String(row.job_title ?? ''), isActive: row.is_active === true,
         monthlySalary: row.monthly_salary_paise === null || row.monthly_salary_paise === undefined ? null : rupees(row.monthly_salary_paise),
+        paidLeaveDays: row.paid_leave_days === null || row.paid_leave_days === undefined ? DEFAULT_PAID_LEAVE_DAYS : count(row.paid_leave_days),
         present: count(row.present), halfDay: count(row.half_day), leave: count(row.leave), absent: count(row.absent),
         advances: rupees(row.advances_paise), paid: rupees(row.paid_paise),
       };
