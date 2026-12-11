@@ -9,7 +9,7 @@ const person = (over: Partial<SalaryPerson> = {}): SalaryPerson => ({
 describe('salary for a month', () => {
   it('uses salary ÷ 30 a day, pays two leave days, halves a half day and takes off advances and payments', () => {
     expect(SALARY_DAY_BASIS).toBe(30);
-    expect(DEFAULT_PAID_LEAVE_DAYS).toBe(2);
+    expect(DEFAULT_PAID_LEAVE_DAYS).toBe(4);
     const f = salaryFigures(person(), 31);
     expect([f.paidOffs, f.unpaidOffs, f.unmarked, f.unpaidDays, f.payableDays, f.dayRate]).toEqual([2, 1, 0, 4, 27, 800]);
     expect(f.earned).toBe(20800);
@@ -47,14 +47,14 @@ describe('salary for a month', () => {
 
   it('reads the database answer in rupees', () => {
     const m = parseSalaryMonth({ from: '2026-10-01', to: '2026-10-31', unassigned_paid_paise: 150000, staff: [
-      { roster_id: 'r', name: 'Ravi', job_title: 'Cook', is_active: true, monthly_salary_paise: 2400000, paid_leave_days: 4, present: 10, half_day: 2, leave: 3, absent: 1, advances_paise: 200000, paid_paise: 500000 },
+      { roster_id: 'r', name: 'Ravi', job_title: 'Cook', is_active: true, monthly_salary_paise: 2400000, paid_leave_days: 3, present: 10, half_day: 2, leave: 3, absent: 1, advances_paise: 200000, paid_paise: 500000 },
       { roster_id: 's', name: 'Selvam', job_title: '', is_active: false, monthly_salary_paise: null, present: 0, half_day: 0, leave: 0, absent: 0, advances_paise: 0, paid_paise: 0 },
     ] });
     expect(m.unassignedPaid).toBe(1500);
     expect(m.staff[0]).toMatchObject({ monthlySalary: 24000, halfDay: 2, advances: 2000, paid: 5000 });
     expect(m.staff[1]?.monthlySalary).toBeNull();
-    // Task 363: the days as stored, and two from a database that does not send them yet.
-    expect([m.staff[0]?.paidLeaveDays, m.staff[1]?.paidLeaveDays]).toEqual([4, 2]);
+    // Task 363: the days as stored, and the default from a database that does not send them yet.
+    expect([m.staff[0]?.paidLeaveDays, m.staff[1]?.paidLeaveDays]).toEqual([3, 4]);
     expect(() => parseSalaryMonth({ staff: [{ name: 'x' }] })).toThrow();
   });
 });

@@ -1,13 +1,13 @@
 /**
  * Task 327: salary details. The owner's rules: a day is the monthly salary ÷ 30; each person has a
- * number of paid Leave days a month (task 363; two unless changed); a half day is half; Absent,
+ * number of paid Leave days a month (task 363; four unless changed, task 364); a half day is half; Absent,
  * leave beyond those days, and days not marked are unpaid; the month's advances come off in full,
  * and so does what was already paid as salary.
  */
 import type { KitchenEntry, KitchenMode } from '@/lib/pos/kitchen-types';
 
 export const SALARY_DAY_BASIS = 30;
-export const DEFAULT_PAID_LEAVE_DAYS = 2;
+export const DEFAULT_PAID_LEAVE_DAYS = 4;
 
 export type SalaryPerson = {
   rosterId: string; name: string; jobTitle: string; isActive: boolean;
