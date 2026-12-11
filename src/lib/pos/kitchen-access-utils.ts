@@ -139,9 +139,11 @@ const ACTIONS: Record<string, string> = {
 
 /** A change-log row as a headline and a detail line. */
 export function auditText(row: KitchenAuditRow): { title: string; detail: string } {
-  const title = ACTIONS[row.action] ?? row.action;
-  const bits: string[] = [];
   const d = row.details;
+  // Task 363: a paid leave change is logged as a salary change that carries the days.
+  const paidLeave = row.action === 'salary_changed' && typeof d.paid_leave_days === 'number' ? d.paid_leave_days : null;
+  const title = paidLeave === null ? ACTIONS[row.action] ?? row.action : 'Changed paid leave';
+  const bits: string[] = [];
   if (row.action === 'access_changed') {
     const name = typeof d.name === 'string' ? d.name : 'A login';
     const preset = typeof d.preset === 'string' && ['manager', 'clerk', 'storekeeper', 'accounts', 'stock', 'custom'].includes(d.preset) ? presetLabel(d.preset as KitchenPreset) : 'Custom';
@@ -152,7 +154,8 @@ export function auditText(row: KitchenAuditRow): { title: string; detail: string
     bits.push(typeof after.lock_through === 'string' ? `${auto}, locked up to ${dayText(after.lock_through)}` : auto);
   } else if (row.action === 'salary_changed') {
     // Task 327: whose salary; the amount stays out of the change log.
-    bits.push(typeof d.name === 'string' ? d.name : 'A staff member');
+    const who = typeof d.name === 'string' ? d.name : 'A staff member';
+    bits.push(paidLeave === null ? who : `${who} → ${paidLeave} ${paidLeave === 1 ? 'day' : 'days'} a month`);
   } else if (typeof d.type === 'string' && typeof d.created_by === 'string') {
     bits.push(`${d.type} by ${d.created_by}`);
   }
