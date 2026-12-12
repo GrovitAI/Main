@@ -339,7 +339,7 @@ Will be replaced by auth session after Task 7.
 ✅ Task 362 (2026-12-11): Analytics is three tabs: Income, Expense and Profit. Income filters by Sales or Received, branch, item and how it was paid; Expense by All, Bought or Spent, category, vendor and paid by. Both have search, a breakdown that filters when tapped, and the entries day by day, with export of what is shown. The cash and bank books moved to their own screen in the menu. No database change.
 ✅ Task 363 (2026-12-11): Paid leave is set for each person (it was two days for everyone, and still is until changed): tap a name, then Paid leave, in their salary details. It applies to every month, past ones too. Migration 20261211100000_kitchen_paid_leave.sql is on production.
 ✅ Task 364 (2026-12-11): A new employee starts with four paid leave days a month; anyone already set up keeps theirs. Migration 20261211110000_kitchen_paid_leave_default.sql is on production.
-✅ Task 365 (2026-12-12): Cashiers can change the menu as managers can (More, then Menu), for their own branch. Migration 20261212100000_menu_cashier_write.sql is applied and verified on staging; ⏳ production before this is merged.
+✅ Task 365 (2026-12-12): One menu for every branch: the Menu screen and the table QR menu show the same items the till bills. Cashiers can change it as managers can (More, then Menu), and a change applies to every branch. Migration 20261212100000_menu_cashier_write.sql is applied and verified on staging; ⏳ production before this is merged.
 
 ⬜ Task 10: Auth (Supabase email + Google login)
 ⬜ Task 11: Settings screen (role-based content)

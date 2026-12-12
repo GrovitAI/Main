@@ -35,6 +35,8 @@ export interface ValidatedProductRow {
   categoryId?: string;
   recipeId?: string;
   productId?: string;
+  /** The branch the matched item is filed under; an update leaves it there. */
+  productBranchId?: string;
 }
 
 export interface ProductValidationSummary {
@@ -166,7 +168,8 @@ export async function validateProductImportRows(rows: ProductImportRow[]): Promi
       warnings,
       categoryId,
       recipeId,
-      productId: matchedProduct?.id
+      productId: matchedProduct?.id,
+      productBranchId: matchedProduct?.branch_id
     });
   });
 
@@ -243,13 +246,13 @@ export async function importMenuProducts(
       };
 
       let saveRes;
-      if (row.action === 'update' && row.productId) {
+      if (row.action === 'update' && row.productId && row.productBranchId) {
         saveRes = await supabase
           .from('products')
-          .update(payload)
+          .update({ ...payload, branch_id: row.productBranchId })
           .eq('id', row.productId)
           .eq('tenant_id', tenant_id)
-          .eq('branch_id', branch_id)
+          .eq('branch_id', row.productBranchId)
           .select('*')
           .single();
       } else {

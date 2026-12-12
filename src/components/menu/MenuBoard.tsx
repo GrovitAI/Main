@@ -91,7 +91,7 @@ export function MenuBoard() {
     const item = productsRef.current.find((p) => p.id === id);
     if (!item) return;
     patch(id, { is_available: next });
-    const res = await toggleProductAvailability(id, next);
+    const res = await toggleProductAvailability(item, next);
     if (res.error) {
       patch(id, { is_available: item.is_available });
       say(`${item.name} did not change. Try again.`);
@@ -104,7 +104,7 @@ export function MenuBoard() {
   const savePrice = useCallback(async (id: string, price: number): Promise<boolean> => {
     const item = productsRef.current.find((p) => p.id === id);
     if (!item) return false;
-    const res = await updateProduct(id, {
+    const res = await updateProduct(item, {
       name: item.name, price, category_id: item.category_id, is_available: item.is_available,
       inventory_tracking_enabled: item.inventory_tracking_enabled ?? false, recipe_id: item.recipe_id ?? null,
     }, { previousName: item.name });
@@ -136,7 +136,7 @@ export function MenuBoard() {
   const saveItem = async (input: MenuItemInput): Promise<string | null> => {
     const item = editingProduct;
     if (item) {
-      const res = await updateProduct(item.id, { ...input, inventory_tracking_enabled: item.inventory_tracking_enabled ?? false }, { previousName: item.name });
+      const res = await updateProduct(item, { ...input, inventory_tracking_enabled: item.inventory_tracking_enabled ?? false }, { previousName: item.name });
       if (!res.data) return res.error ?? 'Not saved. Try again.';
       replace(res.data);
       say('Saved');
@@ -157,7 +157,7 @@ export function MenuBoard() {
     const item = editingProduct;
     if (!item) return;
     confirmAction(`Remove ${item.name}?`, 'It comes off the till menu.', 'Remove', () => {
-      void archiveProduct(item.id).then((res) => {
+      void archiveProduct(item).then((res) => {
         if (res.error) { say(res.error); return; }
         setEditorDirty(false);
         setEditing(null);
