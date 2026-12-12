@@ -8,18 +8,22 @@ export type MenuProduct = Product & {
   updated_at?: string;
 };
 
+/** What a change needs of an item: its id and the branch it is filed under. */
+type ItemRef = Pick<MenuProduct, 'id' | 'branch_id'>;
+
 /**
- * Fetches all active products (is_active = true) for the current tenant and branch.
+ * Every active item on the menu. Task 365: there is one menu for all branches, the same list the
+ * till bills from, so this is not filtered by branch. A change to an item filters by the branch
+ * that item is filed under, which need not be the signed-in one.
  */
 export async function fetchActiveProducts(): Promise<ServiceResult<MenuProduct[]>> {
   try {
-    const { tenant_id, branch_id } = getTenantContext();
+    const { tenant_id } = getTenantContext();
 
     const { data, error } = await supabase
       .from('products')
       .select('*')
       .eq('tenant_id', tenant_id)
-      .eq('branch_id', branch_id)
       .eq('is_active', true)
       .order('name', { ascending: true });
 
@@ -37,20 +41,20 @@ export async function fetchActiveProducts(): Promise<ServiceResult<MenuProduct[]
  * Instantly toggles the is_available status of a product.
  */
 export async function toggleProductAvailability(
-  productId: string,
+  item: ItemRef,
   nextStatus: boolean
 ): Promise<ServiceResult<MenuProduct>> {
   try {
-    const { tenant_id, branch_id } = getTenantContext();
+    const { tenant_id } = getTenantContext();
 
     const { data, error } = await supabase
       .from('products')
       .update({
         is_available: nextStatus,
       })
-      .eq('id', productId)
+      .eq('id', item.id)
       .eq('tenant_id', tenant_id)
-      .eq('branch_id', branch_id)
+      .eq('branch_id', item.branch_id)
       .select('*')
       .single();
 
@@ -65,7 +69,7 @@ export async function toggleProductAvailability(
 }
 
 /**
- * Creates a new product under the current tenant and branch.
+ * Adds an item to the menu. It is filed under the signed-in branch and every branch sells it.
  */
 export async function addProduct(
   input: Pick<MenuProduct, 'name' | 'price' | 'category_id' | 'is_available' | 'inventory_tracking_enabled' | 'recipe_id'>
@@ -77,12 +81,11 @@ export async function addProduct(
       .from('products')
       .select('id')
       .eq('tenant_id', tenant_id)
-      .eq('branch_id', branch_id)
       .eq('is_active', true)
       .ilike('name', input.name.trim())
-      .maybeSingle();
+      .limit(1);
 
-    if (existing) {
+    if (existing && existing.length > 0) {
       return { data: null, error: 'A product with this name already exists.' };
     }
 
@@ -118,7 +121,7 @@ export async function addProduct(
  * Updates details of an existing product.
  */
 export async function updateProduct(
-  productId: string,
+  item: ItemRef,
   input: Pick<MenuProduct, 'name' | 'price' | 'category_id' | 'is_available' | 'inventory_tracking_enabled' | 'recipe_id'>,
   /** The item's name before this change. A save that keeps the name skips the duplicate check, so
    *  an item that already shares its name with another (older menus have a few) can still change
@@ -126,7 +129,7 @@ export async function updateProduct(
   options: { previousName?: string } = {}
 ): Promise<ServiceResult<MenuProduct>> {
   try {
-    const { tenant_id, branch_id } = getTenantContext();
+    const { tenant_id } = getTenantContext();
 
     const sameName = options.previousName !== undefined
       && options.previousName.trim().toLowerCase() === input.name.trim().toLowerCase();
@@ -135,9 +138,8 @@ export async function updateProduct(
         .from('products')
         .select('id')
         .eq('tenant_id', tenant_id)
-        .eq('branch_id', branch_id)
         .eq('is_active', true)
-        .neq('id', productId)
+        .neq('id', item.id)
         .ilike('name', input.name.trim())
         .limit(1);
 
@@ -158,9 +160,9 @@ export async function updateProduct(
     const { data, error } = await supabase
       .from('products')
       .update(payload)
-      .eq('id', productId)
+      .eq('id', item.id)
       .eq('tenant_id', tenant_id)
-      .eq('branch_id', branch_id)
+      .eq('branch_id', item.branch_id)
       .select('*')
       .single();
 
@@ -177,18 +179,18 @@ export async function updateProduct(
 /**
  * Soft deletes/archives a product.
  */
-export async function archiveProduct(productId: string): Promise<ServiceResult<void>> {
+export async function archiveProduct(item: ItemRef): Promise<ServiceResult<void>> {
   try {
-    const { tenant_id, branch_id } = getTenantContext();
+    const { tenant_id } = getTenantContext();
 
     const { error } = await supabase
       .from('products')
       .update({
         is_active: false,
       })
-      .eq('id', productId)
+      .eq('id', item.id)
       .eq('tenant_id', tenant_id)
-      .eq('branch_id', branch_id);
+      .eq('branch_id', item.branch_id);
 
     if (error) {
       return { data: null, error: 'Unable to archive product.' };

@@ -387,7 +387,7 @@ export default function AppTabLayout() {
   const lastTab = useRef<number | null>(null);
 
   const roleTabs = session ? getDailyWorkTabs(session.role, isPhone) : [];
-  // What the plain tab bar shows: a manager's Menu is mounted but lives under More (task 337).
+  // What the plain tab bar shows: a manager's or cashier's Menu is mounted but lives under More (tasks 337, 365).
   const barTabs = session ? getBarTabs(session.role, isPhone) : [];
   const dailyWorkNavigation = session ? usesDailyWorkNavigation(session.role) : false;
   const dailyWorkDesktop = dailyWorkNavigation && isTablet && Platform.OS === 'web';
