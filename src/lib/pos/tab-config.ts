@@ -31,12 +31,13 @@ export type TabConfig = {
 // the brand owner, who answers requests from the kitchen's side.
 const SUPPLY_TAB: TabConfig = { name: 'supply', href: '/(app)/supply', icon: Truck, label: 'Supply' };
 
-// Cashier: POS-focused. No management screens.
+// Cashier: POS-focused. The Menu (task 365) is the one management screen.
 const CASHIER_TABS: TabConfig[] = [
   { name: 'index',    href: '/(app)/index',    icon: Receipt,   label: 'POS' },
   { name: 'orders',   href: '/(app)/orders',   icon: ShoppingCart, label: 'Orders' },
   { name: 'kitchen',  href: '/(app)/kitchen',  icon: ChefHat,   label: 'Kitchen' },
   SUPPLY_TAB,
+  { name: 'menu',     href: '/(app)/menu',     icon: BookOpen,  label: 'Menu' },
   { name: 'settings', href: '/(app)/settings', icon: Settings2, label: 'Settings' },
 ];
 

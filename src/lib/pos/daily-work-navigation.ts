@@ -20,14 +20,14 @@ export function usesDailyWorkNavigation(role: UserRole): boolean {
 }
 
 /**
- * Task 337: a manager keeps the tab bar they have, but Menu is not one of its tabs: it sits under a
+ * Task 337: a manager (and, since task 365, a cashier) keeps the tab bar they have, but Menu is not one of its tabs: it sits under a
  * More tab at the end of the bar. The Menu screen stays mounted, so it opens like any other.
  */
 export function usesMoreForMenu(role: UserRole): boolean {
-  return role === 'manager';
+  return role === 'manager' || role === 'cashier';
 }
 
-/** Whether the role has a More tab at all: owners and admins (the daily-work layout) and managers (for Menu). */
+/** Whether the role has a More tab at all: owners and admins (the daily-work layout) and managers and cashiers (for Menu). */
 export function hasMoreTab(role: UserRole): boolean {
   return usesDailyWorkNavigation(role) || usesMoreForMenu(role);
 }
