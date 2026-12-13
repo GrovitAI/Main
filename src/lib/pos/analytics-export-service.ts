@@ -1,12 +1,13 @@
 import { supabase } from '@/lib/pos/supabase';
 import { getTenantContext } from '@/lib/pos/tenant-context';
-import { businessDayConfig, getBusinessDayBounds } from '@/lib/pos/reporting-utils';
+import { businessDayConfig, getBusinessDayBounds, inTimeWindow } from '@/lib/pos/reporting-utils';
 import type { AnalyticsFilters, ServiceResult, TransactionRow } from '@/lib/analytics/analytics-service';
 
 type BillRow = {
   id: string;
   invoice_number: string | null;
   created_at: string;
+  settled_at?: string | null;
   subtotal: number | string | null;
   tax_amount: number | string | null;
   discount_amount: number | string | null;
@@ -30,7 +31,7 @@ export async function fetchAnalyticsTransactions(filters: AnalyticsFilters): Pro
 
     for (let page = 0; ; page++) {
       let query = supabase.from('bills')
-        .select('id, invoice_number, created_at, subtotal, tax_amount, discount_amount, total_amount, status, branches(name)')
+        .select('id, invoice_number, created_at, settled_at, subtotal, tax_amount, discount_amount, total_amount, status, branches(name)')
         .eq('tenant_id', tenant_id)
         .or(`and(status.eq.paid,settled_at.gte.${startTimestamp},settled_at.lt.${endTimestamp}),and(status.neq.paid,created_at.gte.${startTimestamp},created_at.lt.${endTimestamp})`)
         .order('created_at', { ascending: true })
@@ -39,7 +40,12 @@ export async function fetchAnalyticsTransactions(filters: AnalyticsFilters): Pro
       if (effectiveBranchId) query = query.eq('branch_id', effectiveBranchId);
       const { data, error } = await query;
       if (error || !data) return { data: null, error: EXPORT_ERROR };
-      bills.push(...(data as unknown as BillRow[]));
+      // Task 367: the same time of day as the figures on screen: when it was paid, or billed if unpaid.
+      const rows = data as unknown as BillRow[];
+      const { startTime, endTime } = filters;
+      bills.push(...(startTime && endTime
+        ? rows.filter((bill) => inTimeWindow((bill.status === 'paid' && bill.settled_at) || bill.created_at, startTime, endTime))
+        : rows));
       if (data.length < PAGE_SIZE) break;
     }
 

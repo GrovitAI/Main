@@ -144,6 +144,8 @@ export async function fetchAnalyticsDashboard(
     );
 
     const timezone = DEFAULT_BUSINESS_DAY_CONFIG.timezone;
+    // Task 367: the time of day, sent only when the filter is on.
+    const hours = filters.startTime && filters.endTime ? { p_from_time: filters.startTime, p_to_time: filters.endTime } : {};
 
     // ---------- PARALLEL RPC CALLS ----------
     // All 4 RPCs execute simultaneously for minimal latency
@@ -154,6 +156,7 @@ export async function fetchAnalyticsDashboard(
         p_start_ts: startTimestamp,
         p_end_ts: endTimestamp,
         p_timezone: timezone,
+        ...hours,
       }),
       supabase.rpc('get_analytics_sales_trend', {
         p_tenant_id: tenant_id,
@@ -161,18 +164,21 @@ export async function fetchAnalyticsDashboard(
         p_start_ts: startTimestamp,
         p_end_ts: endTimestamp,
         p_timezone: timezone,
+        ...hours,
       }),
       supabase.rpc('get_analytics_payment_split', {
         p_tenant_id: tenant_id,
         p_branch_id: effectiveBranchId,
         p_start_ts: startTimestamp,
         p_end_ts: endTimestamp,
+        ...hours,
       }),
       supabase.rpc('get_analytics_item_performance', {
         p_tenant_id: tenant_id,
         p_branch_id: effectiveBranchId,
         p_start_ts: startTimestamp,
         p_end_ts: endTimestamp,
+        ...hours,
       }),
     ]);
 
