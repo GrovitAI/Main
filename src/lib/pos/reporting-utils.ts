@@ -202,6 +202,26 @@ export function addCalendarDays(ymd: string, days: number): string {
   return formatYmd(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate());
 }
 
+// ─── Time of day (task 367) ──────────────────────────────────────────────────
+
+/** A 24-hour time such as "9:00" or "23:30". */
+export function isClockTime(value: string): boolean {
+  return /^([01]?\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+/**
+ * Whether an instant falls from `from` up to `to` by the clock in the branch timezone. A range such
+ * as 18:00 to 02:00 runs past midnight; equal times mean all day. Matches public.in_time_window().
+ */
+export function inTimeWindow(timestamp: string, from: string, to: string, timeZone: string = DEFAULT_BUSINESS_DAY_CONFIG.timezone): boolean {
+  const start = minutesOf(from);
+  const end = minutesOf(to);
+  if (start === end) return true;
+  const p = getZonedParts(new Date(timestamp), timeZone);
+  const at = p.hour * 60 + p.minute;
+  return start < end ? at >= start && at < end : at >= start || at < end;
+}
+
 // ─── Business day resolution ─────────────────────────────────────────────────
 
 /**

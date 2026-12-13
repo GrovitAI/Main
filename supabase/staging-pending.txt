@@ -40,4 +40,5 @@
 # Task 363 (20261211100000_kitchen_paid_leave.sql) was run on production by the owner on 2026-12-11 and checked read-only.
 # Task 364 (20261211110000_kitchen_paid_leave_default.sql) was run on production by the owner on 2026-12-11 and checked read-only.
 # Task 365 (20261212100000_menu_cashier_write.sql) was run on production by the owner on 2026-12-12 and checked read-only.
-20261213100000_branch_business_hours.sql
+# Task 366 (20261213100000_branch_business_hours.sql) was run on production by the owner on 2026-12-13 and checked read-only.
+20261213110000_analytics_hours_filter.sql

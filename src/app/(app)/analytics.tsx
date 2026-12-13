@@ -49,6 +49,7 @@ import {
 } from '@/lib/analytics/analytics-service';
 import { canViewAllBranches } from '@/lib/pos/branch-access';
 import { fetchAnalyticsTransactions } from '@/lib/pos/analytics-export-service';
+import { isClockTime } from '@/lib/pos/reporting-utils';
 import { analyticsSheets } from '@/lib/pos/analytics-excel-utils';
 import { downloadWorkbook } from '@/lib/pos/xlsx-export';
 import { useSessionStore } from '@/lib/pos/use-session-store';
@@ -200,9 +201,12 @@ export default function AnalyticsScreen() {
   // Validation regex
   const isValidDate = (str: string) => /^\d{4}-\d{2}-\d{2}$/.test(str);
 
+  // Task 367: a half-typed time loads nothing.
+  const hoursUnfinished = advancedTime && !(isClockTime(startTime) && isClockTime(endTime));
+
   // Fetch logic with race condition guards
   const loadDashboard = async () => {
-    if (!isValidDate(startDate) || !isValidDate(endDate)) {
+    if (!isValidDate(startDate) || !isValidDate(endDate) || hoursUnfinished) {
       return;
     }
     const currentRequestId = ++latestRequestIdRef.current;
@@ -352,7 +356,7 @@ export default function AnalyticsScreen() {
       const branchLabel = selectedBranchId ? accessibleBranches.find((b) => b.id === selectedBranchId)?.name ?? 'Selected branch' : canPickBranch ? 'All branches' : accessibleBranches[0]?.name ?? 'This branch';
       await downloadWorkbook(`grovit_sales_report_${filters.startDate}_to_${filters.endDate}.xlsx`, analyticsSheets({
         startDate: filters.startDate, endDate: filters.endDate, branchLabel,
-        hoursLabel: advancedTime ? `${startTime} to ${endTime}` : 'All hours', dashboard, transactions: result.data,
+        hoursLabel: filters.startTime && filters.endTime ? `${filters.startTime} to ${filters.endTime}` : 'All hours', dashboard, transactions: result.data,
       }));
     } catch {
       if (isMountedRef.current && requestId === latestRequestIdRef.current) setExportNotice('Unable to export the report. Please retry.');
@@ -403,6 +407,13 @@ export default function AnalyticsScreen() {
   useEffect(() => {
     loadDashboard();
   }, [startDate, endDate, startTime, endTime, advancedTime, selectedBranchId]);
+
+  // Say why nothing changed if a time is left unfinished.
+  useEffect(() => {
+    if (!hoursUnfinished) return;
+    const timer = setTimeout(() => setErrorMsg('Enter times like 09:00 and 23:00.'), 1500);
+    return () => clearTimeout(timer);
+  }, [hoursUnfinished, startTime, endTime]);
 
   /**
    * Task 310: the latest figures without reloading the page. A preset first moves on to the
