@@ -911,7 +911,7 @@ export async function getAllOrders(): Promise<ServiceResult<OpenOrderSummary[]>>
   try {
     const { tenant_id, branch_id } = getTenantContext();
 
-    // Compute business day bounds for 'today' (11:30 AM -> 02:30 AM next calendar day)
+    // Compute business day bounds for 'today' (the branch's hours, task 366)
     const { startTimestamp, endTimestamp } = getBusinessDayBounds('today');
 
     const { data: orders, error: ordersError } = await supabase

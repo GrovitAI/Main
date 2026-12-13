@@ -4,7 +4,7 @@
  * settings, and a tap opens the page that holds the setting. What a login may not see never matches.
  */
 
-export type SettingsPaneId = 'printers' | 'receipt' | 'tables' | 'approvals' | 'finance' | 'about';
+export type SettingsPaneId = 'printers' | 'receipt' | 'hours' | 'tables' | 'approvals' | 'finance' | 'about';
 
 export type SettingsEntry = {
   id: string;
@@ -27,6 +27,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   { id: 'printer-main', pane: 'printers', title: 'Main bill printer', detail: 'Where bills go when several printers print bills', keywords: ['printer', 'default', 'bill'], who: 'all' },
   { id: 'printer-test', pane: 'printers', title: 'Print a test page', detail: 'Check a printer works', keywords: ['printer', 'test', 'page'], who: 'all' },
   { id: 'receipt', pane: 'receipt', title: 'Receipt footer', detail: 'The line at the bottom of a bill', keywords: ['bill', 'thank you', 'message', 'text', 'bottom'], who: 'all' },
+  { id: 'hours', pane: 'hours', title: 'Business hours', detail: 'When each branch opens and closes', keywords: ['timing', 'time', 'open', 'close', 'day', 'midnight', 'branch', 'outlet'], who: 'owner' },
   { id: 'tables', pane: 'tables', title: 'Table ordering', detail: 'Let customers order from a QR code on the table', keywords: ['qr', 'table', 'customer', 'scan', 'menu', 'order', 'switch', 'on', 'off'], who: 'manager' },
   { id: 'tables-outlet', pane: 'tables', title: 'Outlet for table ordering', detail: 'Each outlet has its own tables and switch', keywords: ['outlet', 'branch', 'qr', 'table'], who: 'owner' },
   { id: 'tables-add', pane: 'tables', title: 'Add tables', detail: 'Numbered after the last table', keywords: ['table', 'qr', 'new', 'number'], who: 'manager' },

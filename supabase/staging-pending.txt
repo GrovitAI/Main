@@ -39,4 +39,5 @@
 # Task 359 (20261209100000_kitchen_supply_accept.sql) was run on production by the owner on 2026-12-10 and checked read-only. Nothing is pending.
 # Task 363 (20261211100000_kitchen_paid_leave.sql) was run on production by the owner on 2026-12-11 and checked read-only.
 # Task 364 (20261211110000_kitchen_paid_leave_default.sql) was run on production by the owner on 2026-12-11 and checked read-only.
-20261212100000_menu_cashier_write.sql
+# Task 365 (20261212100000_menu_cashier_write.sql) was run on production by the owner on 2026-12-12 and checked read-only.
+20261213100000_branch_business_hours.sql

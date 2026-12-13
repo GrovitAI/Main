@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChefHat, Info, Landmark, Printer as PrinterIcon, QrCode, ReceiptText, ShieldCheck, type LucideIcon } from 'lucide-react-native';
+import { ChefHat, Clock, Info, Landmark, Printer as PrinterIcon, QrCode, ReceiptText, ShieldCheck, type LucideIcon } from 'lucide-react-native';
 import { Text } from '@/components/ui/Typography';
 import { brand, colors, semantic } from '@/lib/pos/brand';
 import { FINANCE_MODULE_ENABLED, KITCHEN_HOME } from '@/lib/pos/tab-config';
@@ -10,6 +10,7 @@ import { fetchPrinters, savePrinter, deletePrinter, syncAgentPrinters, syncPrint
 import { printerService, fetchPrintNodePrinters, type PrintNodePrinter } from '@/lib/printer/printer-service';
 import { getAgentPrinters, localPrinterName, type AgentPrinter } from '@/lib/printer/print-agent-service';
 import { ApprovalPoliciesScreen } from '@/components/settings/ApprovalPoliciesScreen';
+import { BusinessHoursSettings } from '@/components/settings/BusinessHoursSettings';
 import { QrTablesSettings } from '@/components/settings/QrTablesSettings';
 import { FinanceAccountsCard } from '@/components/finance/FinanceAccountsCard';
 import { FinanceRulesCard } from '@/components/finance/FinanceRulesCard';
@@ -21,7 +22,7 @@ import { Avatar, Card, Empty, KHeader, LinkButton, Notice, Row, RowInset, Search
 import { SETTINGS_ENTRIES, searchSettings, visibleEntries, type SettingsEntry } from '@/lib/pos/settings-search-utils';
 
 /** The parts of Settings; each opens as its own page (task 271, owner's pick: Settings A). */
-type Pane = 'home' | 'printers' | 'receipt' | 'tables' | 'approvals' | 'finance' | 'about';
+type Pane = 'home' | 'printers' | 'receipt' | 'hours' | 'tables' | 'approvals' | 'finance' | 'about';
 /** From this width the list stays on the left and the chosen page opens beside it. */
 const SPLIT_FROM = 900;
 
@@ -162,6 +163,7 @@ export default function SettingsScreen() {
       { key: 'receipt' as const, icon: ReceiptText, title: 'Receipt footer', subtitle: `“${receiptFooter || DEFAULT_RECEIPT_FOOTER}”`, show: true },
     ] },
     { title: 'Till', items: [
+      { key: 'hours' as const, icon: Clock, title: 'Business hours', subtitle: 'When each outlet opens and closes', show: isOwner },
       { key: 'tables' as const, icon: QrCode, title: 'Table ordering', subtitle: 'QR codes for the tables', show: isManagerUp },
       { key: 'approvals' as const, icon: ShieldCheck, title: 'Approvals', subtitle: 'Till actions that need the owner’s code', show: isOwnerOrAdmin },
       { key: 'finance' as const, icon: Landmark, title: 'Finance', subtitle: 'Accounts and rules', show: isOwner && FINANCE_MODULE_ENABLED },
@@ -203,9 +205,9 @@ export default function SettingsScreen() {
     </View>
   );
 
-  const titles: Record<Pane, string> = { home: 'Settings', printers: 'Printers', receipt: 'Receipt footer', tables: 'Table ordering', approvals: 'Approvals', finance: 'Finance', about: 'About this device' };
+  const titles: Record<Pane, string> = { home: 'Settings', printers: 'Printers', receipt: 'Receipt footer', hours: 'Business hours', tables: 'Table ordering', approvals: 'Approvals', finance: 'Finance', about: 'About this device' };
   // Task 338: the settings that match, each opening the page that holds it.
-  const PANE_ICON: Record<SettingsEntry['pane'], LucideIcon> = { printers: PrinterIcon, receipt: ReceiptText, tables: QrCode, approvals: ShieldCheck, finance: Landmark, about: Info, kitchen: ChefHat };
+  const PANE_ICON: Record<SettingsEntry['pane'], LucideIcon> = { printers: PrinterIcon, receipt: ReceiptText, hours: Clock, tables: QrCode, approvals: ShieldCheck, finance: Landmark, about: Info, kitchen: ChefHat };
   const paneTitle = (id: SettingsEntry['pane']): string => (id === 'kitchen' ? 'Central Kitchen' : titles[id]);
   const matches = useMemo(
     () => searchSettings(visibleEntries(SETTINGS_ENTRIES, { manager: isManagerUp, admin: isOwnerOrAdmin, owner: isOwner, finance: FINANCE_MODULE_ENABLED }), query),
@@ -321,6 +323,7 @@ export default function SettingsScreen() {
   );
 
   const pageBody = pane === 'printers' ? printersPage : pane === 'receipt' ? receiptPage : pane === 'about' ? aboutPage
+    : pane === 'hours' && isOwner ? <BusinessHoursSettings />
     : pane === 'tables' && isManagerUp ? <QrTablesSettings />
     : pane === 'finance' && FINANCE_MODULE_ENABLED ? <View><FinanceAccountsCard /><FinanceRulesCard /></View> : null;
   // The approvals page scrolls by itself.

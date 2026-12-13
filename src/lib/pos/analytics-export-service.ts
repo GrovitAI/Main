@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/pos/supabase';
 import { getTenantContext } from '@/lib/pos/tenant-context';
-import { getBusinessDayBounds } from '@/lib/pos/reporting-utils';
+import { businessDayConfig, getBusinessDayBounds } from '@/lib/pos/reporting-utils';
 import type { AnalyticsFilters, ServiceResult, TransactionRow } from '@/lib/analytics/analytics-service';
 
 type BillRow = {
@@ -25,7 +25,7 @@ export async function fetchAnalyticsTransactions(filters: AnalyticsFilters): Pro
     const { tenant_id, branch_id, canViewAllBranches } = getTenantContext();
     // Preserve the existing owner-only all-branches reporting scope.
     const effectiveBranchId = canViewAllBranches ? (filters.branchId ?? null) : branch_id;
-    const { startTimestamp, endTimestamp } = getBusinessDayBounds('custom', filters.startDate, filters.endDate);
+    const { startTimestamp, endTimestamp } = getBusinessDayBounds('custom', filters.startDate, filters.endDate, businessDayConfig(effectiveBranchId));
     const bills: BillRow[] = [];
 
     for (let page = 0; ; page++) {

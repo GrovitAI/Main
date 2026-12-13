@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { storage } from './storage';
 import { supabase } from './supabase';
+import { setBranchHours } from './reporting-utils';
 import { getPermissionsForRole, type PosSession, type UserRole, type Branch, type TerminalStatus } from './session-context';
 import { isOfflineError } from './kitchen-utils';
 import { unregisterPush } from './push-service';
@@ -362,3 +363,6 @@ export const useSessionStore = create<SessionState>((set) => {
     },
   };
 });
+
+// Task 366: the business day follows the hours of the branches this login can see.
+useSessionStore.subscribe(({ session }) => setBranchHours(session?.accessibleBranches ?? [], session?.branchId ?? null));
