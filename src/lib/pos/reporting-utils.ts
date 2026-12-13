@@ -6,27 +6,94 @@
  * 2. Business day dates based on the branch operating window
  * 3. ISO timestamp bounds for date presets (today, yesterday, 7days, 30days, month, custom)
  *
- * Design (audit item H6)
- *   * A business day starts at `business_day_end_time` (02:30 by default) and
- *     runs for exactly 24 hours, so EVERY transaction belongs to exactly one
- *     business day. The 11:30 opening time is informational only; sales made
- *     before opening (deliveries, early prep) are no longer invisible.
+ * Design (audit item H6, hours per branch since task 366)
+ *   * A business day runs for exactly 24 hours, so EVERY transaction belongs to
+ *     exactly one business day.
+ *   * With a branch's opening and closing times set, the day changes over halfway
+ *     through the closed hours: a late bill after closing stays on that day, and
+ *     early prep before opening counts on the new one.
+ *   * A branch with no hours set changes over at 02:30.
  *   * "Now" is always evaluated in the branch timezone (Asia/Kolkata), never in
  *     the device timezone, so a browser abroad reports the same day as the
  *     terminal in the restaurant.
  */
 
 export interface BranchBusinessDayConfig {
-  business_day_start_time: string; // e.g. "11:30" (opening time, informational)
-  business_day_end_time: string;   // e.g. "02:30" (cutoff: the business day rolls over here)
-  timezone: string;                // IANA zone, e.g. "Asia/Kolkata"
+  /** Minutes after midnight at which a business day starts. Negative means late the evening before. */
+  day_start_minutes: number;
+  timezone: string; // IANA zone, e.g. "Asia/Kolkata"
 }
 
 export const DEFAULT_BUSINESS_DAY_CONFIG: BranchBusinessDayConfig = {
-  business_day_start_time: '11:30',
-  business_day_end_time: '02:30',
+  day_start_minutes: 150,
   timezone: 'Asia/Kolkata',
 };
+
+/** A branch's opening and closing times, "HH:MM" (seconds ignored). Closing at or before opening is the next day. */
+export type BusinessHours = { opens_at: string; closes_at: string };
+
+type BranchWithHours = { id: string; opens_at?: string | null; closes_at?: string | null };
+
+export function businessHoursOf(branch: { opens_at?: string | null; closes_at?: string | null } | null | undefined): BusinessHours | null {
+  return branch?.opens_at && branch.closes_at ? { opens_at: branch.opens_at.slice(0, 5), closes_at: branch.closes_at.slice(0, 5) } : null;
+}
+
+function minutesOf(value: string): number {
+  const { h, m } = parseHm(value);
+  return h * 60 + m;
+}
+
+/** Halfway through the closed hours, as minutes after the opening day's midnight. Matches public.business_day_start(). */
+export function dayStartMinutes(hours: BusinessHours | null): number {
+  if (!hours) return DEFAULT_BUSINESS_DAY_CONFIG.day_start_minutes;
+  const opens = minutesOf(hours.opens_at);
+  const closed = (opens - minutesOf(hours.closes_at) + 1440) % 1440;
+  return opens - Math.floor(closed / 2);
+}
+
+// The hours of the branches this login can see; the signed-in branch's apply when none is named.
+const branchHours = new Map<string, BusinessHours>();
+let ownBranchId: string | null = null;
+
+export function setBranchHours(branches: readonly BranchWithHours[], own: string | null): void {
+  branchHours.clear();
+  ownBranchId = own;
+  for (const branch of branches) {
+    const hours = businessHoursOf(branch);
+    if (hours) branchHours.set(branch.id, hours);
+  }
+}
+
+/** The business day of a branch; no branch (or "all branches") means the signed-in one. */
+export function businessDayConfig(branchId?: string | null): BranchBusinessDayConfig {
+  return { ...DEFAULT_BUSINESS_DAY_CONFIG, day_start_minutes: dayStartMinutes(branchHours.get(branchId ?? ownBranchId ?? '') ?? null) };
+}
+
+/** "01:30" as "1:30 AM". */
+export function formatClock(value: string): string {
+  const { h, m } = parseHm(value);
+  return `${h % 12 === 0 ? 12 : h % 12}:${pad2(m)} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+export function closesNextDay(hours: BusinessHours): boolean {
+  return minutesOf(hours.closes_at) <= minutesOf(hours.opens_at);
+}
+
+export function describeBusinessHours(hours: BusinessHours): string {
+  return `${formatClock(hours.opens_at)} to ${formatClock(hours.closes_at)}${closesNextDay(hours) ? ' next day' : ''}`;
+}
+
+/** The time of day a new business day starts, as "05:45". */
+export function dayStartClock(hours: BusinessHours | null): string {
+  const minutes = (dayStartMinutes(hours) + 1440) % 1440;
+  return `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+}
+
+/** For report headings: the branch's hours, or when its day changes over if none are set. */
+export function describeBusinessDay(branchId?: string | null): string {
+  const hours = branchHours.get(branchId ?? ownBranchId ?? '');
+  return hours ? `business day ${describeBusinessHours(hours)}` : `new day at ${formatClock(dayStartClock(null))}`;
+}
 
 export type DatePreset = 'today' | 'yesterday' | '7days' | '30days' | 'month' | 'custom';
 
@@ -139,22 +206,19 @@ export function addCalendarDays(ymd: string, days: number): string {
 
 /**
  * Normalizes an instant into its business day ("YYYY-MM-DD") for the branch.
- * Times before the cutoff (default 02:30) belong to the PREVIOUS calendar day.
+ * Times before the day starts belong to the PREVIOUS calendar day.
  */
 export function getBusinessDate(
   timestamp: string | Date,
   config: Partial<BranchBusinessDayConfig> = {}
 ): string {
-  const cfg = { ...DEFAULT_BUSINESS_DAY_CONFIG, ...config };
+  const cfg = { ...businessDayConfig(), ...config };
   const d = timestamp instanceof Date ? timestamp : new Date(timestamp);
   if (Number.isNaN(d.getTime())) return '';
 
-  const cutoff = parseHm(cfg.business_day_end_time);
   const p = getZonedParts(d, cfg.timezone);
   const minutes = p.hour * 60 + p.minute;
-  const calendar = formatYmd(p.year, p.month, p.day);
-
-  return minutes < cutoff.h * 60 + cutoff.m ? addCalendarDays(calendar, -1) : calendar;
+  return addCalendarDays(formatYmd(p.year, p.month, p.day), Math.floor((minutes - cfg.day_start_minutes) / 1440));
 }
 
 /** The current business date in the branch timezone. */
@@ -166,20 +230,18 @@ export function getCurrentBusinessDate(
 }
 
 /**
- * UTC instants delimiting a business day: [cutoff on `ymd`, cutoff on `ymd + 1`).
+ * UTC instants delimiting a business day: [its start on `ymd`, its start on `ymd + 1`).
  */
 export function getBusinessDayWindow(
   ymd: string,
   config: Partial<BranchBusinessDayConfig> = {}
 ): { startTimestamp: string; endTimestamp: string } {
-  const cfg = { ...DEFAULT_BUSINESS_DAY_CONFIG, ...config };
-  const cutoff = parseHm(cfg.business_day_end_time);
+  const cfg = { ...businessDayConfig(), ...config };
   const [y, m, d] = ymd.split('-').map(Number);
-  const next = addCalendarDays(ymd, 1);
-  const [ny, nm, nd] = next.split('-').map(Number);
+  const [ny, nm, nd] = addCalendarDays(ymd, 1).split('-').map(Number);
   return {
-    startTimestamp: zonedTimeToUtcIso(y, m, d, cutoff.h, cutoff.m, cfg.timezone),
-    endTimestamp: zonedTimeToUtcIso(ny, nm, nd, cutoff.h, cutoff.m, cfg.timezone),
+    startTimestamp: zonedTimeToUtcIso(y, m, d, 0, cfg.day_start_minutes, cfg.timezone),
+    endTimestamp: zonedTimeToUtcIso(ny, nm, nd, 0, cfg.day_start_minutes, cfg.timezone),
   };
 }
 
@@ -194,7 +256,7 @@ function toCalendarDate(input: string | Date | undefined, fallback: string, time
 
 /**
  * Computes ISO startTimestamp / endTimestamp bounds for a preset, covering
- * whole business days (cutoff → next cutoff) in the branch timezone.
+ * whole business days (day start → next day start) in the branch timezone.
  */
 export function getBusinessDayBounds(
   preset: DatePreset | string,
@@ -203,7 +265,7 @@ export function getBusinessDayBounds(
   config: Partial<BranchBusinessDayConfig> = {},
   now: Date = new Date()
 ): { startTimestamp: string; endTimestamp: string } {
-  const cfg = { ...DEFAULT_BUSINESS_DAY_CONFIG, ...config };
+  const cfg = { ...businessDayConfig(), ...config };
   const today = getCurrentBusinessDate(cfg, now);
 
   let startDate = today;

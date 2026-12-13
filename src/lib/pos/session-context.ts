@@ -23,6 +23,9 @@ export type Branch = {
   branch_type: string | null;
   is_active: boolean;
   created_at?: string;
+  /** Task 366: opening and closing times, "HH:MM:SS"; both null until set. */
+  opens_at?: string | null;
+  closes_at?: string | null;
 };
 
 export type PosSession = {

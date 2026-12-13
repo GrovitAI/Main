@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Calendar, Plus, SlidersHorizontal, X } from 'lucide-react-native';
 
 import { colors } from '@/lib/pos/brand';
+import { describeBusinessDay } from '@/lib/pos/reporting-utils';
 import { PhoneScreenHeader } from '@/components/phone/PhoneScreenHeader';
 import { DatePickerModal } from '@/components/ui/DatePickerModal';
 import { KeyboardAvoider } from '@/components/ui/KeyboardAvoider';
@@ -186,7 +187,7 @@ export function PhoneFinanceScreen({
               onBranch={onBranch}
               onRefresh={onRefresh}
             />
-            <Text className="mt-3 text-xs text-text-secondary">{rangeLabel} · business days run 02:30 to 02:30 IST</Text>
+            <Text className="mt-3 text-xs text-text-secondary">{rangeLabel} · {describeBusinessDay(filters.branchId)}</Text>
           </Pressable>
         </Pressable>
       </Modal>

@@ -2,6 +2,7 @@ import { supabase } from '@/lib/pos/supabase';
 import { getTenantContext } from '@/lib/pos/tenant-context';
 import {
   getBusinessDayBounds,
+  businessDayConfig,
   DEFAULT_BUSINESS_DAY_CONFIG,
 } from '@/lib/pos/reporting-utils';
 
@@ -131,15 +132,16 @@ export async function fetchAnalyticsDashboard(
   try {
     const { tenant_id, branch_id, canViewAllBranches } = getTenantContext();
 
-    const { startTimestamp, endTimestamp } = getBusinessDayBounds(
-      'custom',
-      filters.startDate,
-      filters.endDate
-    );
-
     // Only the owner may choose a branch or see them all. Everyone else gets
     // their own branch whatever the screen asked for.
     const effectiveBranchId = canViewAllBranches ? (filters.branchId ?? null) : branch_id;
+
+    const { startTimestamp, endTimestamp } = getBusinessDayBounds(
+      'custom',
+      filters.startDate,
+      filters.endDate,
+      businessDayConfig(effectiveBranchId)
+    );
 
     const timezone = DEFAULT_BUSINESS_DAY_CONFIG.timezone;
 

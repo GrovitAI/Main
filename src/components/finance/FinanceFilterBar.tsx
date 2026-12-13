@@ -4,6 +4,7 @@ import { Text } from '@/components/ui/Typography';
 import { Building2, Calendar, RefreshCw } from 'lucide-react-native';
 
 import { colors } from '@/lib/pos/brand';
+import { describeBusinessDay } from '@/lib/pos/reporting-utils';
 import { DatePickerModal } from '@/components/ui/DatePickerModal';
 import type { FinanceFilters, FinancePreset } from '@/lib/pos/finance-types';
 import { describeDateRange } from '@/lib/pos/finance-utils';
@@ -105,7 +106,7 @@ export function FinanceFilterBar({
       {!compact ? (
         <Text className="mt-2 text-xs text-text-secondary">
           Showing <Text className="font-bold text-text-primary">{describeDateRange(filters)}</Text>
-          {' · business days run 02:30 to 02:30 IST'}
+          {` · ${describeBusinessDay(filters.branchId)}`}
         </Text>
       ) : null}
 

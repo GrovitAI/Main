@@ -1,3 +1,4 @@
+import type { BusinessHours } from './reporting-utils';
 import { supabase } from './supabase';
 import { getTenantContext } from './tenant-context';
 
@@ -197,5 +198,29 @@ export async function updateBranch(
   } catch (err) {
     console.error('updateBranch failed', err);
     return { data: null, error: 'Unable to update branch. Please try again.' };
+  }
+}
+
+/** Task 366: sets a branch's opening and closing times. The database allows the owner only. */
+export async function saveBusinessHours(branchId: string, hours: BusinessHours): Promise<{ error: string | null }> {
+  const failed = 'Unable to save the business hours. Please try again.';
+  try {
+    const { tenant_id } = getTenantContext();
+    // Asking for the row back turns a refusal, which changes nothing and reports nothing, into an error.
+    const { error } = await supabase
+      .from('branches')
+      .update({ opens_at: hours.opens_at, closes_at: hours.closes_at })
+      .eq('id', branchId)
+      .eq('tenant_id', tenant_id)
+      .select('id')
+      .single();
+    if (error) {
+      console.error('saveBusinessHours failed', error);
+      return { error: failed };
+    }
+    return { error: null };
+  } catch (err) {
+    console.error('saveBusinessHours failed', err);
+    return { error: failed };
   }
 }

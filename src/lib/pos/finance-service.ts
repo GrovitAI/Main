@@ -14,7 +14,7 @@
 import { supabase } from './supabase';
 import { getTenantContext } from './tenant-context';
 import { useSessionStore } from './use-session-store';
-import { getBusinessDayBounds, getBusinessDate, DEFAULT_BUSINESS_DAY_CONFIG } from './reporting-utils';
+import { businessDayConfig, getBusinessDayBounds, getBusinessDate, DEFAULT_BUSINESS_DAY_CONFIG } from './reporting-utils';
 import type {
   CategorySpend,
   DayCloseComputation,
@@ -651,7 +651,7 @@ export async function fetchFinanceOverview(filters: FinanceFilters): Promise<Ser
   try {
     const scope = resolveScope(filters.branchId);
     const schema = await detectFinanceSchema();
-    const { startTimestamp, endTimestamp } = getBusinessDayBounds('custom', filters.startDate, filters.endDate);
+    const { startTimestamp, endTimestamp } = getBusinessDayBounds('custom', filters.startDate, filters.endDate, businessDayConfig(scope.branch_id));
 
     if (schema.summaryRpc) {
       const viaRpc = await fetchOverviewViaRpc(scope, filters, startTimestamp, endTimestamp);
@@ -678,7 +678,7 @@ export async function fetchLedger(filters: FinanceFilters): Promise<ServiceResul
   try {
     const scope = resolveScope(filters.branchId);
     const schema = await detectFinanceSchema();
-    const { startTimestamp, endTimestamp } = getBusinessDayBounds('custom', filters.startDate, filters.endDate);
+    const { startTimestamp, endTimestamp } = getBusinessDayBounds('custom', filters.startDate, filters.endDate, businessDayConfig(scope.branch_id));
 
     let settlementsQuery = supabase
       .from('settlements')
@@ -722,7 +722,7 @@ export async function fetchLedger(filters: FinanceFilters): Promise<ServiceResul
         id: `sale:${toText(r.id)}`,
         kind: 'sale',
         occurred_at: createdAt,
-        business_date: businessDateOf(createdAt),
+        business_date: businessDateOf(createdAt, scope.branch_id),
         title: invoice ? `Invoice ${invoice}` : 'Sale',
         subtitle: 'Bill settlement',
         payment_method: toText(r.payment_type, 'other').toLowerCase(),
@@ -752,7 +752,7 @@ export async function fetchLedger(filters: FinanceFilters): Promise<ServiceResul
         id: `refund:${rf.id}`,
         kind: 'refund',
         occurred_at: rf.created_at,
-        business_date: businessDateOf(rf.created_at),
+        business_date: businessDateOf(rf.created_at, scope.branch_id),
         title: 'Refund',
         subtitle: rf.reason,
         payment_method: rf.refund_method,
@@ -772,8 +772,8 @@ export async function fetchLedger(filters: FinanceFilters): Promise<ServiceResul
   }
 }
 
-function businessDateOf(iso: string): string {
-  return getBusinessDate(iso) || iso.slice(0, 10);
+function businessDateOf(iso: string, branchId: string | null): string {
+  return getBusinessDate(iso, businessDayConfig(branchId)) || iso.slice(0, 10);
 }
 
 // ─── Day close ────────────────────────────────────────────────────────────────
@@ -810,7 +810,7 @@ export async function computeDayClose(businessDate: string, branchId: string | n
     const scope = resolveScope(branchId);
     const branch = scope.branch_id ?? scope.writeBranchId;
     const schema = await detectFinanceSchema();
-    const { startTimestamp, endTimestamp } = getBusinessDayBounds('custom', businessDate, businessDate);
+    const { startTimestamp, endTimestamp } = getBusinessDayBounds('custom', businessDate, businessDate, businessDayConfig(branch));
 
     const settlementsPromise = fetchAllRows(async (from, to) => {
       const res = await supabase
