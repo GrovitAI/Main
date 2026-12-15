@@ -1,10 +1,10 @@
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/ui/Typography';
 import { colors, semantic } from '@/lib/pos/brand';
 import { SUPPLY_STATUS_LABELS, changedNote, isPreparing, supplyTime, type SupplyRequest } from '@/lib/pos/supply-utils';
-import { DELIVERY_LABELS, type DeliveryStatus } from '@/lib/pos/delivery-utils';
-import { Row, Sheet } from '@/components/kitchen/ui';
+import { DELIVERY_LABELS, type CardLine, type DeliveryStatus } from '@/lib/pos/delivery-utils';
+import { Sheet } from '@/components/kitchen/ui';
 import { QtyTable, type QtyColumn } from './QtyTable';
 
 export type Pill = { label: string; color: string; background: string };
@@ -34,17 +34,43 @@ export function StatusPill({ pill }: { pill: Pill }) {
   );
 }
 
-/** One request or delivery in a list that reads as a single card. */
-export function SupplyRow({ title, subtitle, pill, flag, first, last, onPress }: {
-  title: string; subtitle: string; pill?: Pill; flag?: string | null; first: boolean; last: boolean; onPress: () => void;
+/**
+ * One request or delivery as its own card: when and how many on top, its status beside, then what
+ * is in it, item against quantity. A long one shows its first few and says how many more; tapping
+ * opens all of it. Two columns of items once there is room.
+ */
+export function SupplyCard({ title, meta, pill, flag, lines, onPress }: {
+  title: string; meta: string; pill?: Pill; flag?: string | null; lines: readonly CardLine[]; onPress: () => void;
 }) {
+  const { width } = useWindowDimensions();
+  const wide = width >= 768;
+  const shown = lines.slice(0, wide ? 6 : 4);
+  const more = lines.length - shown.length;
   return (
-    <View className={`overflow-hidden border-x border-border-soft bg-surface-elevated px-3.5 ${first ? 'rounded-t-[18px] border-t' : ''} ${last ? 'rounded-b-[18px] border-b' : ''}`}>
-      <View style={last ? { marginBottom: -1 } : undefined}>
-        <Row title={title} subtitle={subtitle} flag={flag ?? undefined} tag={pill ? <StatusPill pill={pill} /> : undefined} onPress={onPress}
-          accessibilityLabel={[title, pill?.label, flag].filter(Boolean).join(', ')} />
+    <Pressable accessibilityRole="button" accessibilityLabel={[title, meta, pill?.label, flag].filter(Boolean).join(', ')} onPress={onPress}
+      className="mb-2.5 overflow-hidden rounded-[18px] border border-border-soft bg-surface-elevated px-3.5 pb-3 pt-3 hover:bg-surface-tint active:bg-surface-tint">
+      <View className="flex-row items-start gap-3">
+        <View className="min-w-0 flex-1">
+          <Text className="text-[15px] font-extrabold text-text-primary">{title}</Text>
+          <Text className="pt-0.5 text-xs font-semibold text-text-secondary">{meta}</Text>
+        </View>
+        {pill ? <StatusPill pill={pill} /> : null}
       </View>
-    </View>
+      {flag ? <Text className="pt-1.5 text-xs font-extrabold" style={{ color: semantic.warning }}>{flag}</Text> : null}
+      {shown.length > 0 ? (
+        <View className="mt-2.5 flex-row flex-wrap">
+          {shown.map((line, i) => (
+            <View key={line.name} style={{ width: wide ? '50%' : '100%', paddingRight: wide && i % 2 === 0 ? 14 : 0, paddingLeft: wide && i % 2 === 1 ? 14 : 0 }}>
+              <View className="flex-row items-baseline justify-between gap-3 border-t border-border-soft py-1.5">
+                <Text className="min-w-0 flex-1 text-sm font-semibold text-text-primary">{line.name}</Text>
+                <Text className="text-sm font-extrabold" style={{ color: line.warn ? semantic.warning : colors.textPrimary, fontVariant: ['tabular-nums'] }}>{line.value}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {more > 0 ? <Text className="pt-1 text-xs font-bold" style={{ color: colors.primary }}>+ {more} more</Text> : null}
+    </Pressable>
   );
 }
 

@@ -342,6 +342,7 @@ Will be replaced by auth session after Task 7.
 ✅ Task 365 (2026-12-12): One menu for every branch: the Menu screen and the table QR menu show the same items the till bills. Cashiers can change it as managers can (More, then Menu), and a change applies to every branch. Migration 20261212100000_menu_cashier_write.sql is applied and verified on staging; run on production 2026-12-12.
 ✅ Task 366 (2026-12-13): Business hours per branch in Settings (owner only). The business day changes over halfway through the closed hours (10 AM to 1:30 AM: 5:45 AM); a branch with none set keeps 2:30 AM. Till, orders, Analytics, Finance and the two daily sales reports follow it. Migration 20261213100000_branch_business_hours.sql, run on production 2026-12-13.
 ✅ Task 367 (2026-12-13): the Analytics business hours filter now filters (it only changed labels before): figures, comparison, CSV and Excel count sales paid (or billed, if unpaid) between the two times, past midnight when the end is earlier. Migration 20261213110000_analytics_hours_filter.sql; ⏳ production before this is merged.
+✅ Task 369 (2026-12-15): Supply and the kitchen's Requests list read as cards, not one cut-off line: each request or send has its time and status on top, then its items against their quantities (first four on a phone, six in two columns on a computer, then "+ N more"); a difference to approve lists only the items that differ. No database change.
 
 ⬜ Task 10: Auth (Supabase email + Google login)
 ⬜ Task 11: Settings screen (role-based content)
