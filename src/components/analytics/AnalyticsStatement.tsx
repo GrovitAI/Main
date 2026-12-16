@@ -99,11 +99,20 @@ function sameDayLastMonth(d: Date): Date | null {
   return back.getDate() === d.getDate() ? back : null;
 }
 
-/** The period every "vs" figure compares with: same dates last month for a month-to-date range, else the equal-length period just before. */
+/** One day (Today, Yesterday or a single picked date) compares with the same weekday a week earlier (task 368). */
+export function isSingleDay(f: AnalyticsFilters): boolean {
+  return f.startDate === f.endDate;
+}
+
+/** The period every "vs" figure compares with: the same weekday last week for one day, same dates last month for a month-to-date range, else the equal-length period just before. */
 export function previousFilters(f: AnalyticsFilters): AnalyticsFilters | null {
   const start = new Date(f.startDate + 'T00:00:00'); const end = new Date(f.endDate + 'T00:00:00');
   const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
   if (!Number.isFinite(days) || days < 1 || days > 366) return null;
+  if (isSingleDay(f)) {
+    const week = new Date(start); week.setDate(start.getDate() - 7);
+    return { ...f, startDate: isoDay(week), endDate: isoDay(week) };
+  }
   if (isMonthToDate(f)) {
     const prevStart = new Date(start.getFullYear(), start.getMonth() - 1, 1);
     const lastDay = new Date(start.getFullYear(), start.getMonth(), 0).getDate();
@@ -113,6 +122,16 @@ export function previousFilters(f: AnalyticsFilters): AnalyticsFilters | null {
   const prevEnd = new Date(start); prevEnd.setDate(start.getDate() - 1);
   const prevStart = new Date(prevEnd); prevStart.setDate(prevEnd.getDate() - (days - 1));
   return { ...f, startDate: isoDay(prevStart), endDate: isoDay(prevEnd) };
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+
+/** How the comparison period reads: "last Tuesday (8 Dec)" for a single day, else the dates such as "19–30 Sep". */
+export function compareLabel(prev: AnalyticsFilters | null): string | null {
+  if (!prev) return null;
+  if (!isSingleDay(prev)) return shortRange(prev.startDate, prev.endDate);
+  const d = new Date(prev.startDate + 'T12:00:00');
+  return Number.isNaN(d.getTime()) ? prev.startDate : `last ${WEEKDAYS[d.getDay()]} (${dayLabel(prev.startDate, false)})`;
 }
 
 /** The trend service labels days "13 Sep" / "01 Oct" and omits days without sales. */
@@ -138,8 +157,8 @@ export function alignedDays(data: AnalyticsDashboard | null, previous: Analytics
   const out: AlignedDay[] = [];
   for (let i = 0; i < span; i++) {
     const day = new Date(start); day.setDate(start.getDate() + i);
-    const monthly = isMonthToDate(filters);
-    const before: Date | null = monthly ? sameDayLastMonth(day) : new Date(day.getFullYear(), day.getMonth(), day.getDate() - span, 12);
+    const monthly = !isSingleDay(filters) && isMonthToDate(filters);
+    const before: Date | null = isSingleDay(filters) ? new Date(day.getFullYear(), day.getMonth(), day.getDate() - 7, 12) : monthly ? sameDayLastMonth(day) : new Date(day.getFullYear(), day.getMonth(), day.getDate() - span, 12);
     const label = trendLabel(day);
     const hit = byLabel.get(label);
     out.push({ label, sales: hit?.sales ?? 0, orders: hit?.orders ?? 0, previousSales: before ? prevByLabel.get(trendLabel(before))?.sales ?? 0 : 0, ...(before ? { previousLabel: trendLabel(before) } : {}) });
@@ -296,8 +315,8 @@ export function AnalyticsStatement(props: AnalyticsStatementProps) {
   const k = data?.kpis;
   const pk = previous?.kpis;
   const prevRange = loadedFilters ? previousFilters(loadedFilters) : null;
-  /** The dates the comparison uses, such as "19–30 Sep". */
-  const compareRange = prevRange ? shortRange(prevRange.startDate, prevRange.endDate) : null;
+  /** What the comparison uses, such as "19–30 Sep" or "last Tuesday (8 Dec)". */
+  const compareRange = compareLabel(prevRange);
   const periodLabel = props.startDate && props.endDate
     ? props.startDate === props.endDate ? dayLabel(props.startDate) : `${dayLabel(props.startDate, props.startDate.slice(0, 4) !== props.endDate.slice(0, 4))} – ${dayLabel(props.endDate)}`
     : 'Choose dates';
@@ -426,7 +445,7 @@ export function AnalyticsStatement(props: AnalyticsStatementProps) {
       <Gap />
       <View className="flex-row gap-4">
         <Card className="min-w-0 flex-[2]">
-          <CardHead title="Sales by day" subtitle={`${money(k.totalSales)} over ${count(dayPoints.length)} ${dayPoints.length === 1 ? 'day' : 'days'}${previous && compareRange ? ` · each day against the same day in ${compareRange}` : ''}`}
+          <CardHead title="Sales by day" subtitle={`${money(k.totalSales)} over ${count(dayPoints.length)} ${dayPoints.length === 1 ? 'day' : 'days'}${previous && compareRange ? (prevRange && isSingleDay(prevRange) ? ` · against ${compareRange}` : ` · each day against the same day in ${compareRange}`) : ''}`}
             right={busiestDay && busiestDay.value > 0 ? <View className="items-end"><Text className="text-xs text-text-secondary">Best day</Text><Text className="text-[13px] font-bold text-text-primary">{busiestDay.label}</Text></View> : null} />
           <ColumnChart points={dayPoints} format={money} formatTick={moneyTick} labelEvery={dayPoints.length > 16 ? Math.ceil(dayPoints.length / 10) : 1}
             currentName={onScreen ? shortRange(onScreen.startDate, onScreen.endDate) : 'This period'} previousName={compareRange ?? 'Previous period'} summary={`Sales by day, ${dayPoints.length} days, best day ${busiestDay?.label ?? ''} at ${money(busiestDay?.value ?? 0)}`} />
