@@ -5,32 +5,31 @@ import { Text } from '@/components/ui/Typography';
 import { semantic } from '@/lib/pos/brand';
 import { confirmAction } from '@/lib/pos/dialogs';
 import { acceptSupplyRequest, closeSupplyRequest, decideDelivery } from '@/lib/pos/supply-service';
-import { differenceText, owesText, sentLines, type Delivery } from '@/lib/pos/delivery-utils';
-import { changedSinceAsked, isPreparing, supplyCount, supplySummary, supplyTime, type SupplyList, type SupplyRequest } from '@/lib/pos/supply-utils';
+import { differenceText, owesText, sentLines, type CardLine, type Delivery } from '@/lib/pos/delivery-utils';
+import { changedSinceAsked, isPreparing, requestLines, supplyCount, supplyTime, type SupplyList, type SupplyRequest } from '@/lib/pos/supply-utils';
 import { useKitchenAccess, useKitchenStore } from '@/lib/pos/use-kitchen-store';
-import { ListHeading, QuietAction, SupplyRequestSheet, SupplyRow, requestPill } from '@/components/supply/SupplyRequestSheet';
+import { ListHeading, QuietAction, SupplyCard, SupplyRequestSheet, requestPill } from '@/components/supply/SupplyRequestSheet';
 import { QtyTable, type QtyColumn } from '@/components/supply/QtyTable';
 import { Empty, KScreen, LinkButton, Notice, PrimaryButton, SkeletonRows, Sheet } from './ui';
 
 type Item =
   | { kind: 'heading'; key: string; label: string }
-  | { kind: 'difference'; key: string; delivery: Delivery; first: boolean; last: boolean }
-  | { kind: 'request'; key: string; request: SupplyRequest; first: boolean; last: boolean };
+  | { kind: 'difference'; key: string; delivery: Delivery }
+  | { kind: 'request'; key: string; request: SupplyRequest };
 
 const rows = (label: string, requests: readonly SupplyRequest[]): Item[] => (requests.length === 0 ? [] : [
   { kind: 'heading', key: label, label },
-  ...requests.map((request, i): Item => ({ kind: 'request', key: request.id, request, first: i === 0, last: i === requests.length - 1 })),
+  ...requests.map((request): Item => ({ kind: 'request', key: request.id, request })),
 ]);
 
 const differenceRows = (list: readonly Delivery[]): Item[] => (list.length === 0 ? [] : [
   { kind: 'heading', key: 'approve', label: `To approve · ${list.length}` },
-  ...list.map((delivery, i): Item => ({ kind: 'difference', key: delivery.checkId ?? delivery.entryId, delivery, first: i === 0, last: i === list.length - 1 })),
+  ...list.map((delivery): Item => ({ kind: 'difference', key: delivery.checkId ?? delivery.entryId, delivery })),
 ]);
 
-/** "Fresh cream 2 L short, Sugar 1 kg extra" */
-const differenceSummary = (delivery: Delivery): string => sentLines(delivery)
-  .flatMap((l) => { const gap = l.received === null ? null : differenceText(l.sent, l.received, l.unit); return gap ? [`${l.name} ${gap}`] : []; })
-  .join(', ');
+/** Only the items that differ: "Fresh cream" against "2 L short". */
+const differenceLines = (delivery: Delivery): CardLine[] => sentLines(delivery)
+  .flatMap((l) => { const gap = l.received === null ? null : differenceText(l.sent, l.received, l.unit); return gap ? [{ name: l.name, value: gap, warn: true }] : []; });
 
 /**
  * Task 346: what the branches have asked for. Task 351: deliveries a branch says differ come first,
@@ -129,11 +128,11 @@ export function BranchRequests({ header, list, differences, error, onReload, onD
           renderItem={({ item }) => {
             if (item.kind === 'heading') return <ListHeading label={item.label} />;
             if (item.kind === 'difference') {
-              return <SupplyRow first={item.first} last={item.last} title={`${item.delivery.outletName} · sent ${supplyTime(item.delivery.sentAt)}`}
-                subtitle={differenceSummary(item.delivery)} onPress={() => setCheckId(item.delivery.checkId)} />;
+              return <SupplyCard title={item.delivery.outletName} meta={`Sent ${supplyTime(item.delivery.sentAt)}`}
+                lines={differenceLines(item.delivery)} onPress={() => setCheckId(item.delivery.checkId)} />;
             }
-            return <SupplyRow first={item.first} last={item.last} title={`${item.request.outletName} · ${supplyCount(item.request.lines.length)}`}
-              subtitle={`${supplyTime(item.request.createdAt)} · ${supplySummary(item.request)}`} pill={requestPill(item.request)}
+            return <SupplyCard title={item.request.outletName} meta={`${supplyCount(item.request.lines.length)} · asked ${supplyTime(item.request.createdAt)}`}
+              lines={requestLines(item.request)} pill={requestPill(item.request)}
               flag={changedSinceAsked(item.request) ? `Changed ${supplyTime(changedSinceAsked(item.request) ?? '')}` : null} onPress={() => setOpenId(item.request.id)} />;
           }}
         />

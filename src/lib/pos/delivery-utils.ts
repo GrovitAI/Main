@@ -97,6 +97,13 @@ export function readReceived(delivery: Delivery, typed: Readonly<Record<string, 
   return { lines, blank, differs };
 }
 
+/** One line of a list card: the item and its figure ("Kit Kat", "20 pcs"); `warn` marks a difference. */
+export type CardLine = { name: string; value: string; warn?: boolean };
+
+/** What went, item against quantity, for a list card. */
+export const deliveryLines = (delivery: Pick<Delivery, 'lines'>): CardLine[] =>
+  sentLines(delivery).map((l) => ({ name: l.name, value: formatQty(l.sent, l.unit).trim() }));
+
 /** "Fresh cream 5 kg, Sugar 10 kg": what went. */
 export const deliverySummary = (delivery: Pick<Delivery, 'lines'>): string =>
   sentLines(delivery).map((l) => `${l.name} ${formatQty(l.sent, l.unit).trim()}`).join(', ');

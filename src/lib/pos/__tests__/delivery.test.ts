@@ -1,4 +1,4 @@
-import { deliverySummary, differenceText, owesText, parseDelivery, readReceived, sentLines, startReceived } from '@/lib/pos/delivery-utils';
+import { deliveryLines, deliverySummary, differenceText, owesText, parseDelivery, readReceived, sentLines, startReceived } from '@/lib/pos/delivery-utils';
 import { parseSupplyRequest } from '@/lib/pos/supply-utils';
 
 const row = {
@@ -25,6 +25,8 @@ describe('delivery checks (task 351)', () => {
     expect(sentLines(delivery).map((l) => l.itemId)).toEqual(['cream', 'base']);
     expect(startReceived(delivery)).toEqual({ cream: '4', base: '40' });
     expect(deliverySummary(delivery)).toBe('Fresh cream 4 L, Fazea base 40 pcs');
+    // A list card shows each item against its figure, only for what went.
+    expect(deliveryLines(delivery)).toEqual([{ name: 'Fresh cream', value: '4 L' }, { name: 'Fazea base', value: '40 pcs' }]);
     expect(readReceived(delivery, { cream: '4.000', base: '40' })).toEqual({ lines: [{ itemId: 'cream', received: 4 }, { itemId: 'base', received: 40 }], blank: null, differs: false });
   });
 
