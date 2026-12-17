@@ -191,3 +191,12 @@ export const supplyLines = (typed: Readonly<Record<string, string>>): { itemId: 
   Object.entries(typed)
     .map(([itemId, value]) => ({ itemId, qty: Number(value) }))
     .filter((l) => Number.isFinite(l.qty) && l.qty > 0);
+
+/** Task 371: the lines of a request about to be sent, as the review lists them: the kitchen's items in their order, each with what was typed. */
+export function reviewLines(items: readonly SupplyItem[], lines: readonly { itemId: string; qty: number }[]): CardLine[] {
+  const typed = new Map(lines.map((l) => [l.itemId, l.qty]));
+  return items.flatMap((item) => {
+    const qty = typed.get(item.id);
+    return qty === undefined ? [] : [{ name: item.name, value: formatQty(qty, item.unit) }];
+  });
+}

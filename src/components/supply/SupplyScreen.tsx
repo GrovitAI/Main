@@ -10,11 +10,12 @@ import { matchesSearch } from '@/lib/pos/kitchen-utils';
 import { useUIContext } from '@/lib/pos/ui-context';
 import { cancelSupplyRequest, fetchMyDeliveries, fetchMySupplyRequests, fetchSupplyItems, saveSupplyRequest } from '@/lib/pos/supply-service';
 import { deliveryLines, sentLines, type Delivery } from '@/lib/pos/delivery-utils';
-import { changedNote, isPreparing, requestLines, supplyCount, supplyLines, supplyTime, typedQuantity, type SupplyItem, type SupplyRequest } from '@/lib/pos/supply-utils';
+import { changedNote, isPreparing, requestLines, reviewLines, supplyCount, supplyLines, supplyTime, typedQuantity, type SupplyItem, type SupplyRequest } from '@/lib/pos/supply-utils';
 import { NoteRow } from '@/components/kitchen/EntryRows';
 import { Card, Empty, KHeader, KScreen, LinkButton, Notice, PrimaryButton, SearchBox, SettingsGroup, SkeletonRows } from '@/components/kitchen/ui';
 import { DeliveryCheck } from './DeliveryCheck';
 import { DeliverySheet } from './DeliverySheet';
+import { SupplyReview } from './SupplyReview';
 import { ListHeading, QuietAction, SupplyCard, SupplyRequestSheet, deliveryPill, requestPill } from './SupplyRequestSheet';
 
 /** What is being typed: a new request, or a change to one still waiting. `key` makes a retry save once. */
@@ -52,6 +53,8 @@ export function SupplyScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  // Task 371: the typed request read through once, before it is sent.
+  const [reviewing, setReviewing] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [message, setMessage] = useState<string | null>(null);
@@ -84,6 +87,7 @@ export function SupplyScreen() {
     setMessage(null);
     setError(null);
     setQuery('');
+    setReviewing(false);
     setDraft(draftOf(request));
     void fetchSupplyItems().then((res) => {
       if (res.data) setItems(res.data);
@@ -94,7 +98,7 @@ export function SupplyScreen() {
   const lines = draft ? supplyLines(draft.typed) : [];
   const changed = draft !== null && stamp(draft.typed, draft.note) !== draft.start;
   const leave = (): void => {
-    const close = (): void => { setDraft(null); setError(null); };
+    const close = (): void => { setDraft(null); setReviewing(false); setError(null); };
     if (!changed) close();
     else confirmAction('Leave without sending?', 'What you typed here will be lost.', 'Leave', close);
   };
@@ -107,6 +111,7 @@ export function SupplyScreen() {
     setBusy(false);
     if (res.error) { setError(res.error); return; }
     setDraft(null);
+    setReviewing(false);
     setMessage(draft.id ? 'Request updated' : 'Request sent to the kitchen');
     void load();
   };
@@ -149,12 +154,19 @@ export function SupplyScreen() {
 
   if (checking) return <DeliveryCheck delivery={checking} onClose={() => setChecking(null)} onSaved={checked} />;
 
+  if (draft && reviewing) {
+    return (
+      <SupplyReview lines={reviewLines(items ?? [], lines)} note={draft.note} changing={draft.id !== null} busy={busy} error={error}
+        onBack={() => { setReviewing(false); setError(null); }} onSend={() => void send()} />
+    );
+  }
+
   if (draft) {
     const reason = lines.length === 0 ? 'Add a quantity' : undefined;
     return (
       <KeyboardAvoider>
-        <KScreen scroll={false} footer={<PrimaryButton label={draft.id ? 'Save changes' : lines.length ? `Send request · ${supplyCount(lines.length)}` : 'Send request'}
-          onPress={() => void send()} loading={busy} disabled={lines.length === 0 || (draft.id !== null && !changed)} reason={reason} />}>
+        <KScreen scroll={false} footer={<PrimaryButton label={draft.id ? 'Review changes' : lines.length ? `Review request · ${supplyCount(lines.length)}` : 'Review request'}
+          onPress={() => setReviewing(true)} disabled={lines.length === 0 || (draft.id !== null && !changed)} reason={reason} />}>
           <View className="w-full max-w-[720px] flex-1 self-center">
             <FlatList<SupplyItem>
               data={shown}
