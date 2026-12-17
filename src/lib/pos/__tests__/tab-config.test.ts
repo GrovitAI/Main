@@ -67,6 +67,16 @@ describe('getTabsForRole on phones', () => {
     expect(webNames('kitchen', false)).toEqual(['kitchen', 'supply', 'settings']);
   });
 
+  it('leaves the supply role on Supply and Settings on every device, landing on Supply', () => {
+    expect(webNames('supply', true)).toEqual(['supply', 'settings']);
+    expect(webNames('supply', false)).toEqual(['supply', 'settings']);
+    expect(nativeTabletNames('supply')).toEqual(['supply', 'settings']);
+    for (const isPhone of [true, false]) {
+      expect(getDefaultHrefForRole('supply', isPhone)).toBe('/(app)/supply');
+      expect(getInitialRouteNameForRole('supply', isPhone)).toBe('supply');
+    }
+  });
+
   it('keeps accountants on Settings while finance is deferred, with a valid home on every device', () => {
     expect(webNames('accountant', true)).toEqual(['settings']);
     expect(webNames('accountant', false)).toEqual(['settings']);
@@ -92,7 +102,7 @@ describe('getTabsForRole on phones', () => {
 
 describe('getTabsForRole on tablets and desktop browsers', () => {
   it('gives the Supply tab to every branch login, not to the brand owner or the accountant', () => {
-    for (const role of ['admin', 'manager', 'cashier', 'kitchen'] as const) {
+    for (const role of ['admin', 'manager', 'cashier', 'kitchen', 'supply'] as const) {
       expect(webNames(role, false)).toContain('supply');
       expect(webNames(role, true)).toContain('supply');
     }

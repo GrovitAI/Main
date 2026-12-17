@@ -86,6 +86,13 @@ const KITCHEN_TABS: TabConfig[] = [
   { name: 'settings', href: '/(app)/settings', icon: Settings2, label: 'Settings' },
 ];
 
+// Task 370: a branch login that only asks the kitchen for supplies and checks what arrives. The same
+// two tabs on every device; Settings is there to sign out and for the phone alerts.
+const SUPPLY_ONLY_TABS: TabConfig[] = [
+  SUPPLY_TAB,
+  { name: 'settings', href: '/(app)/settings', icon: Settings2, label: 'Settings' },
+];
+
 // Kitchen at the Central Kitchen branch: its own screens live in
 // src/app/central-kitchen and have none of these tabs.
 export const KITCHEN_HOME = '/central-kitchen/home';
@@ -182,6 +189,7 @@ export function usesManagementTabs(isPhone: boolean): boolean {
 
 function getConfiguredTabsForRole(role: UserRole, isPhone: boolean): TabConfig[] {
   if (role === 'kitchen') return KITCHEN_TABS;
+  if (role === 'supply') return SUPPLY_ONLY_TABS;
   if (usesManagementTabs(isPhone)) {
     if (role === 'accountant') return ACCOUNTANT_TABS;
     if (role === 'admin') return MOBILE_TABS;
@@ -214,6 +222,7 @@ export function getTabsForRole(role: UserRole, isPhone = false): TabConfig[] {
 export function getDefaultScreenForRole(role: UserRole, isPhone = false): string {
   if (role === 'accountant' && !FINANCE_MODULE_ENABLED) return '/(app)/settings';
   if (role === 'kitchen') return '/(app)/kitchen';
+  if (role === 'supply') return '/(app)/supply';
   if (usesManagementTabs(isPhone)) {
     if (role === 'accountant') return '/(app)/finance';
     return '/(app)/analytics'; // Analytics is flagship home for phone

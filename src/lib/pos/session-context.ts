@@ -7,7 +7,7 @@ export type Permission =
   | 'staff_manage'
   | 'tenant_settings';
 
-export type UserRole = 'owner' | 'admin' | 'manager' | 'cashier' | 'kitchen' | 'accountant';
+export type UserRole = 'owner' | 'admin' | 'manager' | 'cashier' | 'kitchen' | 'accountant' | 'supply';
 
 export type TerminalStatus = 'REGISTERED' | 'PENDING_APPROVAL' | 'DISABLED' | 'UNKNOWN_DEVICE';
 
@@ -95,6 +95,9 @@ export function getPermissionsForRole(role: UserRole): Permission[] {
       return [];
     // Records finance entries under the owner's rules; nothing operational.
     case 'accountant':
+      return [];
+    // Task 370: asks the Central Kitchen for supplies and checks deliveries; nothing operational.
+    case 'supply':
       return [];
     default:
       return [];
