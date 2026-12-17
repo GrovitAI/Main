@@ -343,6 +343,7 @@ Will be replaced by auth session after Task 7.
 ✅ Task 366 (2026-12-13): Business hours per branch in Settings (owner only). The business day changes over halfway through the closed hours (10 AM to 1:30 AM: 5:45 AM); a branch with none set keeps 2:30 AM. Till, orders, Analytics, Finance and the two daily sales reports follow it. Migration 20261213100000_branch_business_hours.sql, run on production 2026-12-13.
 ✅ Task 367 (2026-12-13): the Analytics business hours filter now filters (it only changed labels before): figures, comparison, CSV and Excel count sales paid (or billed, if unpaid) between the two times, past midnight when the end is earlier. Migration 20261213110000_analytics_hours_filter.sql, run on production 2026-12-13.
 ✅ Task 368 (2026-12-15): Analytics compares one day (Today, Yesterday or a picked date) with the same weekday a week earlier (Tuesday against last Tuesday) in every "vs" figure and the day chart, labelled "last Tuesday (8 Dec)"; longer ranges compare as before. No database change.
+✅ Task 370 (2026-12-17): a `supply` staff role for a branch login that only asks the Central Kitchen for supplies and checks deliveries - it has the Supply and Settings tabs on phone and computer and lands on Supply; the staff form offers it, it hears the same supply reminders as a cashier. Migration 20261217100000_supply_role.sql (role check, kitchen_supply_outlet_ok, push_tokens) applied and verified on staging only.
 
 ⬜ Task 10: Auth (Supabase email + Google login)
 ⬜ Task 11: Settings screen (role-based content)

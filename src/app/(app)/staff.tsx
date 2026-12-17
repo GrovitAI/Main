@@ -62,6 +62,7 @@ const ROLES: { value: UserRole; label: string; description: string }[] = [
   { value: 'cashier', label: 'Cashier', description: 'POS + orders for own branch' },
   { value: 'kitchen', label: 'Kitchen', description: 'At a restaurant: the KOT screen. At the Central Kitchen branch: its own books' },
   { value: 'accountant', label: 'Accountant', description: 'Records finance entries; no balances' },
+  { value: 'supply', label: 'Supply', description: 'Asks the kitchen for supplies and checks deliveries; nothing else' },
 ];
 
 const ROLE_COLORS: Record<UserRole, string> = {
@@ -71,6 +72,7 @@ const ROLE_COLORS: Record<UserRole, string> = {
   cashier: '#16a34a',
   kitchen: '#ea580c',
   accountant: '#b45309',
+  supply: '#0d9488',
 };
 
 // ─── Screen ───────────────────────────────────────────────────────────────────

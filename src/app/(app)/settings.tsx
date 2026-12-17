@@ -29,7 +29,7 @@ const SPLIT_FROM = 900;
 /** The app's version from its config, the same on phones and the web (Expo leaves it out of a web build). */
 const APP_VERSION = (require('../../../app.json') as { expo?: { version?: string } }).expo?.version ?? '';
 
-const ROLE_LABELS: Record<string, string> = { owner: 'Owner', admin: 'Admin', manager: 'Manager', cashier: 'Cashier', kitchen: 'Kitchen', accountant: 'Accountant' };
+const ROLE_LABELS: Record<string, string> = { owner: 'Owner', admin: 'Admin', manager: 'Manager', cashier: 'Cashier', kitchen: 'Kitchen', accountant: 'Accountant', supply: 'Supply' };
 
 /**
  * Settings, grouped list (task 271): the account at the top, then Printing, Till and More, each
