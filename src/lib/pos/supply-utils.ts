@@ -1,6 +1,6 @@
 /** Task 346: what a supply request is, how it reads, and what is typed into a new one. Pure. */
 import { formatQty } from '@/lib/pos/kitchen-utils';
-import { parseDelivery, type Delivery } from '@/lib/pos/delivery-utils';
+import { parseDelivery, type CardLine, type Delivery } from '@/lib/pos/delivery-utils';
 
 export type SupplyStatus = 'waiting' | 'sent' | 'declined' | 'cancelled';
 export type SupplyItem = { id: string; name: string; unit: string };
@@ -159,7 +159,11 @@ export function parseSupplyList(v: unknown): SupplyList {
 export const supplySummary = (request: Pick<SupplyRequest, 'lines'>): string =>
   request.lines.map((l) => `${l.name} ${formatQty(l.qty, l.unit).trim()}`).join(', ');
 
-export const supplyCount = (n: number): string => (n === 1 ? '1 item' : `${n} items`);
+/** What was asked, item against quantity, for a list card. */
+export const requestLines = (request: Pick<SupplyRequest, 'lines'>): CardLine[] =>
+  request.lines.map((l) => ({ name: l.name, value: formatQty(l.qty, l.unit).trim() }));
+
+export const supplyCount =(n: number): string => (n === 1 ? '1 item' : `${n} items`);
 
 /** When it was asked, India time: "4 Dec, 1:30 am". */
 export function supplyTime(iso: string): string {

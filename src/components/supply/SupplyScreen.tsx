@@ -9,13 +9,13 @@ import { confirmAction } from '@/lib/pos/dialogs';
 import { matchesSearch } from '@/lib/pos/kitchen-utils';
 import { useUIContext } from '@/lib/pos/ui-context';
 import { cancelSupplyRequest, fetchMyDeliveries, fetchMySupplyRequests, fetchSupplyItems, saveSupplyRequest } from '@/lib/pos/supply-service';
-import { deliverySummary, sentLines, type Delivery } from '@/lib/pos/delivery-utils';
-import { changedNote, isPreparing, supplyCount, supplyLines, supplySummary, supplyTime, typedQuantity, type SupplyItem, type SupplyRequest } from '@/lib/pos/supply-utils';
+import { deliveryLines, sentLines, type Delivery } from '@/lib/pos/delivery-utils';
+import { changedNote, isPreparing, requestLines, supplyCount, supplyLines, supplyTime, typedQuantity, type SupplyItem, type SupplyRequest } from '@/lib/pos/supply-utils';
 import { NoteRow } from '@/components/kitchen/EntryRows';
 import { Card, Empty, KHeader, KScreen, LinkButton, Notice, PrimaryButton, SearchBox, SettingsGroup, SkeletonRows } from '@/components/kitchen/ui';
 import { DeliveryCheck } from './DeliveryCheck';
 import { DeliverySheet } from './DeliverySheet';
-import { ListHeading, QuietAction, SupplyRequestSheet, SupplyRow, deliveryPill, requestPill } from './SupplyRequestSheet';
+import { ListHeading, QuietAction, SupplyCard, SupplyRequestSheet, deliveryPill, requestPill } from './SupplyRequestSheet';
 
 /** What is being typed: a new request, or a change to one still waiting. `key` makes a retry save once. */
 type Draft = { id: string | null; key: string; typed: Record<string, string>; note: string; start: string };
@@ -30,16 +30,16 @@ const draftOf = (request: SupplyRequest | null): Draft => {
 
 type Item =
   | { kind: 'heading'; key: string; label: string }
-  | { kind: 'request'; key: string; request: SupplyRequest; first: boolean; last: boolean }
-  | { kind: 'delivery'; key: string; delivery: Delivery; first: boolean; last: boolean };
+  | { kind: 'request'; key: string; request: SupplyRequest }
+  | { kind: 'delivery'; key: string; delivery: Delivery };
 
 const deliveryRows = (label: string, list: readonly Delivery[]): Item[] => (list.length === 0 ? [] : [
   { kind: 'heading', key: label, label },
-  ...list.map((delivery, i): Item => ({ kind: 'delivery', key: delivery.entryId, delivery, first: i === 0, last: i === list.length - 1 })),
+  ...list.map((delivery): Item => ({ kind: 'delivery', key: delivery.entryId, delivery })),
 ]);
 const requestRows = (label: string, list: readonly SupplyRequest[]): Item[] => (list.length === 0 ? [] : [
   { kind: 'heading', key: label, label },
-  ...list.map((request, i): Item => ({ kind: 'request', key: request.id, request, first: i === 0, last: i === list.length - 1 })),
+  ...list.map((request): Item => ({ kind: 'request', key: request.id, request })),
 ]);
 
 /**
@@ -219,13 +219,13 @@ export function SupplyScreen() {
           renderItem={({ item }) => {
             if (item.kind === 'heading') return <ListHeading label={item.label} />;
             if (item.kind === 'request') {
-              return <SupplyRow first={item.first} last={item.last} title={`${supplyCount(item.request.lines.length)} · ${supplyTime(item.request.createdAt)}`}
-                subtitle={supplySummary(item.request)} pill={requestPill(item.request)} onPress={() => setOpenId(item.request.id)} />;
+              return <SupplyCard title={`Asked ${supplyTime(item.request.createdAt)}`} meta={supplyCount(item.request.lines.length)}
+                lines={requestLines(item.request)} pill={requestPill(item.request)} onPress={() => setOpenId(item.request.id)} />;
             }
             const { delivery } = item;
             const open = delivery.status === 'unchecked';
-            return <SupplyRow first={item.first} last={item.last} title={`${supplyCount(sentLines(delivery).length)} · sent ${supplyTime(delivery.sentAt)}`}
-              subtitle={deliverySummary(delivery)} flag={changedNote(delivery)} pill={open ? undefined : deliveryPill(delivery.status)} onPress={() => (open ? check(delivery) : setViewingId(delivery.entryId))} />;
+            return <SupplyCard title={`Sent ${supplyTime(delivery.sentAt)}`} meta={supplyCount(sentLines(delivery).length)} lines={deliveryLines(delivery)}
+              flag={changedNote(delivery)} pill={open ? undefined : deliveryPill(delivery.status)} onPress={() => (open ? check(delivery) : setViewingId(delivery.entryId))} />;
           }}
         />
       </View>
