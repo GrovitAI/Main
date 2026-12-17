@@ -6,7 +6,7 @@ import { semantic } from '@/lib/pos/brand';
 import { confirmAction } from '@/lib/pos/dialogs';
 import { acceptSupplyRequest, closeSupplyRequest, decideDelivery } from '@/lib/pos/supply-service';
 import { differenceText, owesText, sentLines, type CardLine, type Delivery } from '@/lib/pos/delivery-utils';
-import { changedSinceAsked, isPreparing, requestLines, supplyCount, supplyTime, type SupplyList, type SupplyRequest } from '@/lib/pos/supply-utils';
+import { changedSinceAsked, isPreparing, requestLines, requestOfDelivery, requestRef, supplyCount, supplyTime, type SupplyList, type SupplyRequest } from '@/lib/pos/supply-utils';
 import { useKitchenAccess, useKitchenStore } from '@/lib/pos/use-kitchen-store';
 import { ListHeading, QuietAction, SupplyCard, SupplyRequestSheet, requestPill } from '@/components/supply/SupplyRequestSheet';
 import { QtyTable, type QtyColumn } from '@/components/supply/QtyTable';
@@ -128,10 +128,10 @@ export function BranchRequests({ header, list, differences, error, onReload, onD
           renderItem={({ item }) => {
             if (item.kind === 'heading') return <ListHeading label={item.label} />;
             if (item.kind === 'difference') {
-              return <SupplyCard title={item.delivery.outletName} meta={`Sent ${supplyTime(item.delivery.sentAt)}`}
+              return <SupplyCard title={item.delivery.outletName} meta={[requestRef(requestOfDelivery(list ? [...list.waiting, ...list.closed] : [], item.delivery.entryId)) || null, `Sent ${supplyTime(item.delivery.sentAt)}`].filter(Boolean).join(' · ')}
                 lines={differenceLines(item.delivery)} onPress={() => setCheckId(item.delivery.checkId)} />;
             }
-            return <SupplyCard title={item.request.outletName} meta={`${supplyCount(item.request.lines.length)} · asked ${supplyTime(item.request.createdAt)}`}
+            return <SupplyCard title={item.request.outletName} meta={[requestRef(item.request) || null, supplyCount(item.request.lines.length), `asked ${supplyTime(item.request.createdAt)}`].filter(Boolean).join(' · ')}
               lines={requestLines(item.request)} pill={requestPill(item.request)}
               flag={changedSinceAsked(item.request) ? `Changed ${supplyTime(changedSinceAsked(item.request) ?? '')}` : null} onPress={() => setOpenId(item.request.id)} />;
           }}

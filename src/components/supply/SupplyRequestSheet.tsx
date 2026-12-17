@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/ui/Typography';
 import { colors, semantic } from '@/lib/pos/brand';
-import { SUPPLY_STATUS_LABELS, changedNote, isPreparing, supplyTime, type SupplyRequest } from '@/lib/pos/supply-utils';
+import { SUPPLY_STATUS_LABELS, changedNote, isPreparing, requestRef, supplyTime, type SupplyRequest } from '@/lib/pos/supply-utils';
 import { DELIVERY_LABELS, type CardLine, type DeliveryStatus } from '@/lib/pos/delivery-utils';
 import { Sheet } from '@/components/kitchen/ui';
 import { QtyTable, type QtyColumn } from './QtyTable';
@@ -95,7 +95,7 @@ export function SupplyRequestSheet({ request, title, onClose, children }: {
   const delivery = request?.status === 'sent' ? request.delivery ?? null : null;
   const columns: QtyColumn[] = !delivery ? ['asked'] : delivery.status === 'unchecked' ? ['asked', 'sent'] : ['asked', 'sent', 'received'];
   return (
-    <Sheet visible={request !== null} onClose={onClose} title={title}>
+    <Sheet visible={request !== null} onClose={onClose} title={[title, requestRef(request)].filter(Boolean).join(' ')}>
       {request ? (
         <View>
           <View className="flex-row items-center justify-between gap-3 pb-3">

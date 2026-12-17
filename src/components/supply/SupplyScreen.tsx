@@ -10,7 +10,7 @@ import { matchesSearch } from '@/lib/pos/kitchen-utils';
 import { useUIContext } from '@/lib/pos/ui-context';
 import { cancelSupplyRequest, fetchMyDeliveries, fetchMySupplyRequests, fetchSupplyItems, saveSupplyRequest } from '@/lib/pos/supply-service';
 import { deliveryLines, sentLines, type Delivery } from '@/lib/pos/delivery-utils';
-import { changedNote, isPreparing, requestLines, reviewLines, supplyCount, supplyLines, supplyTime, typedQuantity, type SupplyItem, type SupplyRequest } from '@/lib/pos/supply-utils';
+import { changedNote, isPreparing, requestLines, requestOfDelivery, requestRef, reviewLines, supplyCount, supplyLines, supplyTime, typedQuantity, type SupplyItem, type SupplyRequest } from '@/lib/pos/supply-utils';
 import { NoteRow } from '@/components/kitchen/EntryRows';
 import { Card, Empty, KHeader, KScreen, LinkButton, Notice, PrimaryButton, SearchBox, SettingsGroup, SkeletonRows } from '@/components/kitchen/ui';
 import { DeliveryCheck } from './DeliveryCheck';
@@ -231,12 +231,14 @@ export function SupplyScreen() {
           renderItem={({ item }) => {
             if (item.kind === 'heading') return <ListHeading label={item.label} />;
             if (item.kind === 'request') {
-              return <SupplyCard title={`Asked ${supplyTime(item.request.createdAt)}`} meta={supplyCount(item.request.lines.length)}
+              return <SupplyCard title={requestRef(item.request) ? `Request ${requestRef(item.request)}` : `Asked ${supplyTime(item.request.createdAt)}`}
+                meta={[requestRef(item.request) ? `Asked ${supplyTime(item.request.createdAt)}` : null, supplyCount(item.request.lines.length)].filter(Boolean).join(' · ')}
                 lines={requestLines(item.request)} pill={requestPill(item.request)} onPress={() => setOpenId(item.request.id)} />;
             }
             const { delivery } = item;
             const open = delivery.status === 'unchecked';
-            return <SupplyCard title={`Sent ${supplyTime(delivery.sentAt)}`} meta={supplyCount(sentLines(delivery).length)} lines={deliveryLines(delivery)}
+            const forRequest = requestRef(requestOfDelivery(requests ?? [], delivery.entryId));
+            return <SupplyCard title={`Sent ${supplyTime(delivery.sentAt)}`} meta={[forRequest ? `Request ${forRequest}` : null, supplyCount(sentLines(delivery).length)].filter(Boolean).join(' · ')} lines={deliveryLines(delivery)}
               flag={changedNote(delivery)} pill={open ? undefined : deliveryPill(delivery.status)} onPress={() => (open ? check(delivery) : setViewingId(delivery.entryId))} />;
           }}
         />
