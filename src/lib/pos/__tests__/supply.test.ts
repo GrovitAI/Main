@@ -1,4 +1,4 @@
-import { anyShort, applyRequestChange, changedNote, changedSinceAsked, fitToStock, isPreparing, parseSupplyList, parseSupplyRequest, requestChanges, sendFromRequest, supplyLines, supplySummary, supplyTime, typedQuantity } from '@/lib/pos/supply-utils';
+import { anyShort, applyRequestChange, changedNote, changedSinceAsked, fitToStock, isPreparing, parseSupplyList, parseSupplyRequest, requestChanges, requestOfDelivery, requestRef, reviewLines, sendFromRequest, supplyLines, supplySummary, supplyTime, typedQuantity } from '@/lib/pos/supply-utils';
 
 const row = {
   id: 'r1', outlet_id: 'b1', outlet_name: 'Velachery', status: 'waiting', note: null, requested_by: 'Asha',
@@ -39,6 +39,27 @@ describe('supply requests', () => {
     expect(from.asked).toEqual({ i1: 2.5, i2: 40 });
     expect(from.missing).toEqual(['Old syrup']);
     expect(sendFromRequest(request, items, [{ id: 'x', kind: 'branch', name: 'Egmore', is_active: true }]).partyId).toBeNull();
+  });
+
+  it('reads a request through in the item order of the kitchen, with each quantity and unit (task 371)', () => {
+    const items = [{ id: 'a', name: 'Fresh cream', unit: 'L' }, { id: 'b', name: 'Fazea base', unit: 'pcs' }, { id: 'c', name: 'Milk', unit: 'L' }];
+    expect(reviewLines(items, [{ itemId: 'b', qty: 40 }, { itemId: 'a', qty: 2.5 }])).toEqual([
+      { name: 'Fresh cream', value: '2.5 L' },
+      { name: 'Fazea base', value: '40 pcs' },
+    ]);
+    expect(reviewLines(items, [])).toEqual([]);
+  });
+
+  it('names a request by its number, and finds the request a delivery was sent for (task 372)', () => {
+    const numbered = parseSupplyRequest({ ...row, request_no: 24 });
+    expect(numbered.requestNo).toBe(24);
+    expect(requestRef(numbered)).toBe('#24');
+    expect(parseSupplyRequest(row).requestNo).toBeNull();
+    expect(requestRef(parseSupplyRequest(row))).toBe('');
+    expect(requestRef(null)).toBe('');
+    const sent = [{ delivery: { entryId: 'e1' } }, { delivery: null }, { delivery: { entryId: 'e2' } }] as unknown as Parameters<typeof requestOfDelivery>[0];
+    expect(requestOfDelivery(sent, 'e2')).toBe(sent[2]);
+    expect(requestOfDelivery(sent, 'nope')).toBeUndefined();
   });
 
   it('sends only the boxes with something in them', () => {

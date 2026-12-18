@@ -7,6 +7,8 @@ export type SupplyItem = { id: string; name: string; unit: string };
 export type SupplyLine = { itemId: string; name: string; unit: string; qty: number };
 export type SupplyRequest = {
   id: string;
+  /** Task 372: the number it is known by, #1, #2, ...; null only for data from before numbering. */
+  requestNo: number | null;
   outletId: string;
   outletName: string;
   status: SupplyStatus;
@@ -137,12 +139,14 @@ const quantity = (v: unknown): number => { const n = Number(v); if (!Number.isFi
 export const parseSupplyItems = (v: unknown): SupplyItem[] =>
   list(v).map((row) => { const r = object(row); return { id: text(r.id), name: text(r.name), unit: text(r.unit) }; });
 
+const requestNumber = (v: unknown): number | null => { const n = Number(v); return v !== null && v !== undefined && Number.isInteger(n) && n > 0 ? n : null; };
+
 export function parseSupplyRequest(v: unknown): SupplyRequest {
   const r = object(v);
   const status = text(r.status);
   if (!(status in SUPPLY_STATUS_LABELS)) throw Error('Invalid supply status');
   return {
-    id: text(r.id), outletId: text(r.outlet_id), outletName: optional(r.outlet_name) ?? 'Branch', status: status as SupplyStatus,
+    id: text(r.id), requestNo: requestNumber(r.request_no), outletId: text(r.outlet_id), outletName: optional(r.outlet_name) ?? 'Branch', status: status as SupplyStatus,
     note: optional(r.note), requestedBy: text(r.requested_by), createdAt: text(r.created_at), closedBy: optional(r.closed_by), closedAt: optional(r.closed_at),
     lines: list(r.lines).map((row) => { const l = object(row); return { itemId: text(l.item_id), name: text(l.name), unit: text(l.unit), qty: quantity(l.qty) }; }),
     delivery: r.delivery === null || r.delivery === undefined ? null : parseDelivery(r.delivery),
@@ -191,3 +195,19 @@ export const supplyLines = (typed: Readonly<Record<string, string>>): { itemId: 
   Object.entries(typed)
     .map(([itemId, value]) => ({ itemId, qty: Number(value) }))
     .filter((l) => Number.isFinite(l.qty) && l.qty > 0);
+
+/** Task 371: the lines of a request about to be sent, as the review lists them: the kitchen's items in their order, each with what was typed. */
+export function reviewLines(items: readonly SupplyItem[], lines: readonly { itemId: string; qty: number }[]): CardLine[] {
+  const typed = new Map(lines.map((l) => [l.itemId, l.qty]));
+  return items.flatMap((item) => {
+    const qty = typed.get(item.id);
+    return qty === undefined ? [] : [{ name: item.name, value: formatQty(qty, item.unit) }];
+  });
+}
+
+/** "#24", or nothing for a request with no number. */
+export const requestRef = (request: Pick<SupplyRequest, 'requestNo'> | null | undefined): string => (request?.requestNo ? `#${request.requestNo}` : '');
+
+/** The request a delivery was sent for, by the send it is: the delivery of that request is its latest send. */
+export const requestOfDelivery = <R extends Pick<SupplyRequest, 'delivery'>>(requests: readonly R[], entryId: string): R | undefined =>
+  requests.find((r) => r.delivery?.entryId === entryId);
