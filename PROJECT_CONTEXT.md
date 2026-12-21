@@ -347,6 +347,7 @@ Will be replaced by auth session after Task 7.
 ✅ Task 370 (2026-12-17): a `supply` staff role for a branch login that only asks the Central Kitchen for supplies and checks deliveries - it has the Supply and Settings tabs on phone and computer and lands on Supply; the staff form offers it, it hears the same supply reminders as a cashier. Migration 20261217100000_supply_role.sql (role check, kitchen_supply_outlet_ok, push_tokens) applied and verified on staging only.
 ✅ Task 371 (2026-12-18): a supply request is read through before it is sent - the quantities screen ends in Review request, which lists each item against its quantity (and the note) with Send request below; the back arrow returns to the quantities. No database change.
 ✅ Task 372 (2026-12-18): every supply request has a number (#1, #2, ...), shown on the branch and kitchen lists and in the request sheet, and on a delivery that was sent for it; existing requests are numbered by when they were asked. Migration 20261218100000_supply_request_no.sql (request_no column and sequence, kitchen_supply_json) applied and verified on staging only.
+Task 373: while a period is still running, Analytics compares it up to the same time of day (next half hour) instead of the whole day; no database change.
 
 ⬜ Task 10: Auth (Supabase email + Google login)
 ⬜ Task 11: Settings screen (role-based content)
