@@ -8,7 +8,7 @@ import { figureSize } from '@/lib/pos/kitchen-utils';
 import { IconButton, ScrollPills, Sheet, Toggle } from '@/components/kitchen/ui';
 import { ColumnChart, FlowBar, LegendKey } from '@/components/analytics/StatementCharts';
 import {
-  Change, Delta, PRESETS, alignedDays, compareLabel, count, dayLabel, hourPointsOf, money, moneyTick, paymentSegments, previousFilters, rushLineOf, shortRange, tabular, updatedLabel, usePreviousPeriod,
+  Change, Delta, PRESETS, alignedDays, compareLabel, count, dayLabel, hourPointsOf, money, moneyTick, withClock, paymentSegments, previousFilters, rushLineOf, shortRange, tabular, updatedLabel, usePreviousPeriod,
   type AnalyticsPreset, type AnalyticsStatementProps,
 } from '@/components/analytics/AnalyticsStatement';
 import type { ProductInsight } from '@/lib/analytics/analytics-service';
@@ -74,12 +74,12 @@ export function PhoneStatement(props: AnalyticsStatementProps) {
   const insets = useSafeAreaInsets();
   const [filters, setFilters] = useState(false);
   const [allItems, setAllItems] = useState(false);
-  const { previous, compare } = usePreviousPeriod(loadedFilters);
+  const { previous, compare, upTo } = usePreviousPeriod(loadedFilters);
 
   const k = data?.kpis;
   const pk = previous?.kpis;
   const prevRange = loadedFilters ? previousFilters(loadedFilters) : null;
-  const compareRange = compareLabel(prevRange);
+  const compareRange = withClock(compareLabel(prevRange), upTo);
   // The cards show the last completed load, so the scope line follows it, also while a new period loads.
   const onScreen = data && loadedFilters ? loadedFilters : null;
   const shownStart = onScreen ? onScreen.startDate : props.startDate;

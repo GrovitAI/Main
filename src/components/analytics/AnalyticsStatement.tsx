@@ -5,6 +5,7 @@ import { hoverLink } from '@/lib/pos/web-hover';
 import { Text, TextInput } from '@/components/ui/Typography';
 import { chart, colors, semantic } from '@/lib/pos/brand';
 import { formatINR } from '@/lib/pos/finance-utils';
+import { businessDayConfig, formatClock, getBusinessDayWindow, getCurrentBusinessDate, getZonedParts } from '@/lib/pos/reporting-utils';
 import { fetchAnalyticsDashboard, type AnalyticsDashboard, type AnalyticsFilters, type ProductInsight } from '@/lib/analytics/analytics-service';
 import { ColumnChart, FlowBar, LegendKey, MeterRow, Ring, type ColumnPoint, type RingSegment } from '@/components/analytics/StatementCharts';
 
@@ -134,6 +135,29 @@ export function compareLabel(prev: AnalyticsFilters | null): string | null {
   return Number.isNaN(d.getTime()) ? prev.startDate : `last ${WEEKDAYS[d.getDay()]} (${dayLabel(prev.startDate, false)})`;
 }
 
+/**
+ * Task 373: while the shown period is still running (it ends on today's business day), the
+ * comparison stops at the same time of day, taken up to the next half hour, so a part day is never
+ * measured against a whole one. Null when both periods are compared whole.
+ */
+export function comparisonCutoff(shown: AnalyticsFilters, prev: AnalyticsFilters, now: Date = new Date()): { until: string; clock: string } | null {
+  const config = businessDayConfig(shown.branchId);
+  if (shown.endDate !== getCurrentBusinessDate(config, now)) return null;
+  // A shorter month has no matching day (31 Mar against February): its last day counts whole.
+  if (!isSingleDay(shown) && isMonthToDate(shown) && shown.endDate.slice(8) !== prev.endDate.slice(8)) return null;
+  const halfHour = 30 * 60_000;
+  const at = Math.ceil(now.getTime() / halfHour) * halfHour;
+  const elapsed = at - Date.parse(getBusinessDayWindow(shown.endDate, config).startTimestamp);
+  const until = new Date(Date.parse(getBusinessDayWindow(prev.endDate, config).startTimestamp) + elapsed).toISOString();
+  const p = getZonedParts(new Date(at), config.timezone);
+  return { until, clock: formatClock(`${p.hour}:${p.minute}`) };
+}
+
+/** "last Tuesday (8 Dec) by 3:30 PM" when the comparison stops part way through a day. */
+export function withClock(label: string | null, upTo: string | null): string | null {
+  return label && upTo ? `${label} by ${upTo}` : label;
+}
+
 /** The trend service labels days "13 Sep" / "01 Oct" and omits days without sales. */
 const TREND_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 const trendLabel = (d: Date): string => `${String(d.getDate()).padStart(2, '0')} ${TREND_MONTHS[d.getMonth()]}`;
@@ -171,7 +195,9 @@ export function alignedDays(data: AnalyticsDashboard | null, previous: Analytics
  * The previous equal period for every "vs" figure, loaded beside the shown one (task 261: shared
  * by the desktop and phone statements). A failed read only hides the comparisons.
  */
-export function usePreviousPeriod(loadedFilters: AnalyticsFilters | null): { previous: AnalyticsDashboard | null; compare: CompareState } {
+export function usePreviousPeriod(loadedFilters: AnalyticsFilters | null): { previous: AnalyticsDashboard | null; compare: CompareState; upTo: string | null } {
+  // The time the comparison stops at, such as "3:30 PM", for a period that is still running.
+  const [upTo, setUpTo] = useState<string | null>(null);
   const [previous, setPrevious] = useState<AnalyticsDashboard | null>(null);
   const [compare, setCompare] = useState<CompareState>('idle');
   const prevRequest = useRef(0);
@@ -179,14 +205,16 @@ export function usePreviousPeriod(loadedFilters: AnalyticsFilters | null): { pre
     const prev = loadedFilters ? previousFilters(loadedFilters) : null;
     const id = ++prevRequest.current;
     setPrevious(null);
+    const cut = loadedFilters && prev ? comparisonCutoff(loadedFilters, prev) : null;
+    setUpTo(cut?.clock ?? null);
     if (!prev) { setCompare(loadedFilters ? 'failed' : 'idle'); return; }
     setCompare('loading');
-    void fetchAnalyticsDashboard(prev).then((r) => {
+    void fetchAnalyticsDashboard(cut ? { ...prev, until: cut.until } : prev).then((r) => {
       if (id !== prevRequest.current) return;
       if (r.data) { setPrevious(r.data); setCompare('ready'); } else setCompare('failed');
     });
   }, [loadedFilters]);
-  return { previous, compare };
+  return { previous, compare, upTo };
 }
 
 /** Sales by hour, trimmed to the trading hours with at least eight columns. */
@@ -238,11 +266,11 @@ export function Delta({ current, previous, state, against }: { current: number; 
   const { flat } = changeTone(change);
   const up = change > 0;
   return (
-    <View className="flex-row items-center gap-2">
+    <View className="shrink flex-row items-center gap-2">
       <View className="rounded-full px-2 py-0.5" style={{ backgroundColor: flat ? semantic.neutralSoft : up ? semantic.successSoft : semantic.dangerSoft }}>
         <Change change={change} bold />
       </View>
-      <Text className="text-xs text-text-secondary">vs {against}</Text>
+      <Text className="shrink text-xs text-text-secondary">vs {against}</Text>
     </View>
   );
 }
@@ -310,13 +338,13 @@ function MenuButton({ label, icon, active = false, accessibilityLabel, options, 
 export function AnalyticsStatement(props: AnalyticsStatementProps) {
   const { data, loading, errorMsg, loadedFilters } = props;
   // The previous equal period gives every "vs" figure. A failed read only hides the comparisons.
-  const { previous, compare } = usePreviousPeriod(loadedFilters);
+  const { previous, compare, upTo } = usePreviousPeriod(loadedFilters);
 
   const k = data?.kpis;
   const pk = previous?.kpis;
   const prevRange = loadedFilters ? previousFilters(loadedFilters) : null;
   /** What the comparison uses, such as "19–30 Sep" or "last Tuesday (8 Dec)". */
-  const compareRange = compareLabel(prevRange);
+  const compareRange = withClock(compareLabel(prevRange), upTo);
   const periodLabel = props.startDate && props.endDate
     ? props.startDate === props.endDate ? dayLabel(props.startDate) : `${dayLabel(props.startDate, props.startDate.slice(0, 4) !== props.endDate.slice(0, 4))} – ${dayLabel(props.endDate)}`
     : 'Choose dates';

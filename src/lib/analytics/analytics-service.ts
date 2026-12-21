@@ -11,6 +11,8 @@ export type AnalyticsFilters = {
   endDate: string;      // ISO Date String YYYY-MM-DD
   startTime?: string;   // HH:MM format
   endTime?: string;     // HH:MM format
+  /** ISO instant to stop at, before the last day ends: a comparison cut at the same time of day (task 373). */
+  until?: string;
   branchId?: string;    // Optional: filter to a specific branch. Omit for all-branch (owner)
 };
 
@@ -136,12 +138,14 @@ export async function fetchAnalyticsDashboard(
     // their own branch whatever the screen asked for.
     const effectiveBranchId = canViewAllBranches ? (filters.branchId ?? null) : branch_id;
 
-    const { startTimestamp, endTimestamp } = getBusinessDayBounds(
+    const { startTimestamp, endTimestamp: periodEnd } = getBusinessDayBounds(
       'custom',
       filters.startDate,
       filters.endDate,
       businessDayConfig(effectiveBranchId)
     );
+
+    const endTimestamp = filters.until && filters.until < periodEnd ? filters.until : periodEnd;
 
     const timezone = DEFAULT_BUSINESS_DAY_CONFIG.timezone;
     // Task 367: the time of day, sent only when the filter is on.
