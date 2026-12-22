@@ -520,6 +520,15 @@ describe('stockMovements (task 300)', () => {
     expect(stockUnitValue({ id: 'f', item_kind: 'finished_good', cost_price: 91.5, packing_price: 11 }, last)).toBe(102.5);
     expect(stockUnitValue({ id: 'g', item_kind: 'finished_good', cost_price: null }, last)).toBeNull();
   });
+
+  it('values an item with no cost at its sale price', () => {
+    const last = new Map([['r', 40]]);
+    expect(stockUnitValue({ id: 's', item_kind: 'finished_good', cost_price: null, sell_price: 77 }, last)).toBe(77);
+    expect(stockUnitValue({ id: 'x', item_kind: 'raw_material', cost_price: null, sell_price: 89.5 }, last)).toBe(89.5);
+    expect(stockUnitValue({ id: 'r', item_kind: 'raw_material', cost_price: null, sell_price: 89.5 }, last)).toBe(40);
+    expect(stockUnitValue({ id: 'f', item_kind: 'finished_good', cost_price: 50, sell_price: 77 }, last)).toBe(50);
+    expect(stockUnitValue({ id: 'n', item_kind: 'raw_material', cost_price: null, sell_price: null }, last)).toBeNull();
+  });
 });
 
 describe('clean statements and item movements (task 301)', () => {

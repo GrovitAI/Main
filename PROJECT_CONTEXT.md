@@ -407,3 +407,5 @@ Customer orders
 Competitor product: uses Expo, React Native, web + Android + iOS
 from one codebase. Distributed via TestFlight + APK + web URL.
 Grovit follows the same model with better architecture.
+
+✅ Task 374 (2026-12-22): stock is valued at the sale price when an item has no cost (Salankatia, Milk Mix, Pista sauce); last price paid and cost still come first. No SQL. Also entered the 30 Nov 2026 closing counts on production by hand and set costs on the unpriced items.
