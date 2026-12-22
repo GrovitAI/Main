@@ -220,10 +220,13 @@ export function stockMovements(entries: readonly KitchenEntry[], items: readonly
   return out;
 }
 
-/** What one unit of an item is worth in stock: raw materials at the last price paid, finished goods at rate + packing. */
-export function stockUnitValue(item: { id: string; item_kind: string; cost_price: number | null; packing_price?: number | null }, lastCost: ReadonlyMap<string, number>): number | null {
-  if (item.item_kind === 'finished_good') return item.cost_price === null ? null : item.cost_price + (item.packing_price ?? 0);
-  return lastCost.get(item.id) ?? item.cost_price;
+/**
+ * What one unit of an item is worth in stock: raw materials at the last price paid, finished goods at
+ * rate + packing. An item with no cost is worth its sale price, if it has one.
+ */
+export function stockUnitValue(item: { id: string; item_kind: string; cost_price: number | null; sell_price?: number | null; packing_price?: number | null }, lastCost: ReadonlyMap<string, number>): number | null {
+  if (item.item_kind === 'finished_good') return item.cost_price === null ? (item.sell_price ?? null) : item.cost_price + (item.packing_price ?? 0);
+  return lastCost.get(item.id) ?? item.cost_price ?? item.sell_price ?? null;
 }
 
 /**
