@@ -74,6 +74,33 @@ export async function fetchPrintersCached(forceFresh = false): Promise<ServiceRe
   return { data: result.data, error: null, cached: false };
 }
 
+/** Windows' own "printers" that write a file instead of paper. */
+export const FILE_PRINTER = /print to pdf|xps document writer|onenote|^fax$|^send to|anydesk/i;
+
+const nameKey = (name: string): string => name.trim().toLowerCase();
+
+/**
+ * Task 375: the PrintNode printers worth saving. PrintNode lists the same till printer once for
+ * every computer it was ever set up on, so one whose name this branch already has, one that only
+ * writes a file, and a repeat inside the list itself are left out.
+ */
+export function newPrintNodePrinters<T extends { id: number; name: string }>(found: readonly T[], saved: readonly Pick<Printer, 'name' | 'ip_address'>[]): T[] {
+  const taken = new Set(saved.map((row) => nameKey(row.name)));
+  const fresh: T[] = [];
+  for (const p of found) {
+    const key = nameKey(p.name);
+    if (FILE_PRINTER.test(p.name.trim()) || taken.has(key)) continue;
+    taken.add(key);
+    fresh.push(p);
+  }
+  return fresh;
+}
+
+/** True when another printer in use here already has this name, which the till cannot tell apart. */
+export function nameInUse(name: string, id: string | undefined, rows: readonly Pick<Printer, 'id' | 'name' | 'is_active'>[]): boolean {
+  return rows.some((row) => row.is_active && row.id !== id && nameKey(row.name) === nameKey(name));
+}
+
 /**
  * Saves a new printer configuration or updates an existing one.
  */
@@ -83,6 +110,19 @@ export async function savePrinter(
   clearPrinterCache();
   try {
     const { tenant_id, branch_id } = getTenantContext();
+
+    if (input.is_active) {
+      const { data: rows, error: rowsError } = await supabase
+        .from('printers')
+        .select('id, name, is_active')
+        .eq('tenant_id', tenant_id)
+        .eq('branch_id', branch_id)
+        .eq('is_active', true);
+      if (rowsError) return { data: null, error: 'Unable to save printer configuration.' };
+      if (nameInUse(input.name, input.id, (rows ?? []) as Pick<Printer, 'id' | 'name' | 'is_active'>[])) {
+        return { data: null, error: 'A printer with this name is already in use here. Switch that one off first.' };
+      }
+    }
 
     const payload = {
       tenant_id,
@@ -200,10 +240,12 @@ export async function syncPrintNodePrinters(
 
     const existingPrinters = (existing ?? []) as Printer[];
 
-    // 2. Loop and sync
+    // 2. Loop and sync: a printer this branch already has by name is not added again.
+    const addable = new Set(newPrintNodePrinters(pnPrinters, existingPrinters).map((p) => p.id));
     for (const p of pnPrinters) {
       const pIdStr = String(p.id);
       const matched = existingPrinters.find(x => x.ip_address === pIdStr);
+      if (!matched && !addable.has(p.id)) continue;
 
       if (matched) {
         // Update name and OS printer hostname if changed
@@ -249,9 +291,6 @@ export async function syncPrintNodePrinters(
     return { data: null, error: 'Unable to sync PrintNode printers. Please try again.' };
   }
 }
-
-/** Windows' own "printers" that write a file instead of paper. */
-const FILE_PRINTER = /print to pdf|xps document writer|onenote|^fax$|^send to|anydesk/i;
 
 /**
  * Task 360: saves the printers the print agent found on this computer, switched

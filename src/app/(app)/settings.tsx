@@ -60,6 +60,7 @@ export default function SettingsScreen() {
   const [receiptFooter, setReceiptFooter] = useState('');
   const [printNodePrinters, setPrintNodePrinters] = useState<PrintNodePrinter[]>([]);
   const [testingPrinterId, setTestingPrinterId] = useState<string | null>(null);
+  const [showOthers, setShowOthers] = useState(false);
   // Task 360: the printers of the print agent on this computer; null when there is none.
   const [agentPrinters, setAgentPrinters] = useState<AgentPrinter[] | null>(null);
 
@@ -148,7 +149,14 @@ export default function SettingsScreen() {
   const liveOf = (printer: Printer): PrintNodePrinter | undefined => printNodePrinters.find((p) => String(p.id) === printer.ip_address);
   const isLocal = (printer: Printer): boolean => localPrinterName(printer, printers, agentPrinters) !== null;
   const isUp = (printer: Printer): boolean => isLocal(printer) || liveOf(printer)?.state === 'online';
-  const online = printers.filter(isUp).length;
+  const inUse = printers.filter((p) => p.is_active);
+  const online = inUse.filter(isUp).length;
+  // Task 375: only printers in use are listed; the rest wait behind a link, one row per name.
+  const others = useMemo(() => {
+    const seen = new Set<string>();
+    return printers.filter((p) => !p.is_active).filter((p) => { const key = p.name.trim().toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
+  }, [printers]);
+  const listed = showOthers ? [...inUse, ...others] : inUse;
   const billPrinter = printers.find((p) => p.is_active && p.printer_role === 'bill' && p.is_default) ?? printers.find((p) => p.is_active && p.printer_role === 'bill');
   const kitchenPrinter = printers.find((p) => p.is_active && p.printer_role === 'kitchen');
   const printingLine = loading && printers.length === 0 ? 'Checking printers…'
@@ -249,14 +257,17 @@ export default function SettingsScreen() {
   const printersPage = (
     <View>
       <View className="flex-row items-center justify-between gap-3">
-        <Text className="min-w-0 flex-1 text-[13px] font-semibold text-text-secondary">{agentPrinters ? 'Print agent running on this computer.' : 'From PrintNode on the counter PC.'} {printers.length ? `${online} of ${printers.length} online.` : ''}</Text>
+        <Text className="min-w-0 flex-1 text-[13px] font-semibold text-text-secondary">{agentPrinters ? 'Print agent running on this computer.' : 'From PrintNode on the counter PC.'} {inUse.length ? `${online} of ${inUse.length} online.` : ''}</Text>
         {loading ? <ActivityIndicator size="small" color={colors.primary} /> : <LinkButton label="Refresh" onPress={() => void loadPrinters(true)} />}
       </View>
       {feedback}
       {printers.length === 0 && !loading ? (
         <Card style={{ marginTop: 12 }}><Empty title="No printers yet" body="Start PrintNode or Grovit Print Agent on the counter PC, then refresh." action={<LinkButton label="Refresh" onPress={() => void loadPrinters(true)} />} /></Card>
       ) : null}
-      {printers.map((printer) => {
+      {printers.length > 0 && inUse.length === 0 && !showOthers && !loading ? (
+        <Card style={{ marginTop: 12 }}><Empty title="No printer in use" body="Pick one of the printers found on this computer." /></Card>
+      ) : null}
+      {listed.map((printer) => {
         const live = liveOf(printer);
         const isOnline = isUp(printer);
         const where = isLocal(printer) || printer.connection === 'agent' ? 'This computer' : live?.computer?.name;
@@ -295,6 +306,11 @@ export default function SettingsScreen() {
           </Card>
         );
       })}
+      {others.length > 0 ? (
+        <View className="items-center">
+          <LinkButton label={showOthers ? 'Hide the others' : `Other printers (${others.length})`} onPress={() => setShowOthers((on) => !on)} />
+        </View>
+      ) : null}
     </View>
   );
 

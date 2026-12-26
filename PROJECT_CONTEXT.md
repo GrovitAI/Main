@@ -409,3 +409,5 @@ from one codebase. Distributed via TestFlight + APK + web URL.
 Grovit follows the same model with better architecture.
 
 ✅ Task 374 (2026-12-22): stock is valued at the sale price when an item has no cost (Salankatia, Milk Mix, Pista sauce); last price paid and cost still come first. No SQL. Also entered the 30 Nov 2026 closing counts on production by hand and set costs on the unpriced items.
+
+✅ Task 375 (2026-12-26): printers are not saved twice - a PrintNode printer whose name the branch already has, or that only writes a file (PDF, OneNote), is not added on refresh, and a printer cannot be switched on while another in use has the same name; the Printers screen lists only printers in use, the rest behind Other printers (one row per name). No SQL. Velachery's duplicate RETSOL RTP-81 rows were switched off and its default changed to the agent by hand on production.
