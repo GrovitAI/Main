@@ -409,3 +409,5 @@ from one codebase. Distributed via TestFlight + APK + web URL.
 Grovit follows the same model with better architecture.
 
 ✅ Task 374 (2026-12-22): stock is valued at the sale price when an item has no cost (Salankatia, Milk Mix, Pista sauce); last price paid and cost still come first. No SQL. Also entered the 30 Nov 2026 closing counts on production by hand and set costs on the unpriced items.
+
+✅ Task 375 (2026-12-26): PrintNode is removed. Printing goes only through the Grovit Print Agent on the till computer (a row saved earlier as a PrintNode one prints the same way, found by its Windows name); the Printers screen no longer asks PrintNode or saves its printers, lists only printers in use (the rest behind Other printers, one row per name), and refuses to switch a printer on while another in use has the same name; api/printers.ts and api/printjobs.ts are deleted. A phone or tablet without the agent cannot print bills. No SQL. Velachery duplicate RETSOL RTP-81 rows were switched off and its default changed to the agent by hand on production.

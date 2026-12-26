@@ -1,5 +1,6 @@
 import { buildBillLines, printerService, type BillLayoutInput } from '@/lib/printer/printer-service';
-import { apiFetch } from '@/lib/pos/api-client';
+import { Platform } from 'react-native';
+import { forgetAgent } from '@/lib/printer/print-agent-service';
 import { fetchPrintersCached } from '@/lib/pos/printer-db-service';
 
 jest.mock('@/lib/pos/tenant-context', () => ({ getTenantContext: () => ({ tenant_id: 'tenant', branch_id: 'branch' }) }));
@@ -59,6 +60,26 @@ describe('the compact bill', () => {
   });
 });
 
+// Task 375: PrintNode is gone, so a saved printer prints through the agent on this computer.
+const jobs: string[] = [];
+let agentRefuses = false;
+beforeEach(() => {
+  jest.replaceProperty(Platform, 'OS', 'web');
+  Object.defineProperty(global.navigator, 'userAgent', { value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', configurable: true });
+  forgetAgent();
+  jobs.length = 0;
+  agentRefuses = false;
+  global.fetch = jest.fn(async (url: string, init?: { body?: string }) => {
+    if (String(url).endsWith('/print')) {
+      if (agentRefuses) return { ok: false, json: async () => ({ error: 'The printer or spooler refused the job.' }) };
+      jobs.push(String((JSON.parse(String(init?.body)) as { content: string }).content));
+      return { ok: true, json: async () => ({ success: true }) };
+    }
+    return { ok: true, json: async () => (String(url).endsWith('/printers') ? [{ name: 'Bill', state: 'online' }] : { status: 'ok' }) };
+  }) as unknown as typeof fetch;
+});
+afterEach(() => { jest.restoreAllMocks(); });
+
 // Task 320: a reprint is the same compact bill as the first print, with how it was paid.
 describe('reprinting a bill', () => {
   it('adds the payment under the total', () => {
@@ -71,15 +92,13 @@ describe('reprinting a bill', () => {
     jest.useFakeTimers({ now: printedAt, doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     const printer = { id: 'p1', name: 'Bill', connection: 'printnode', ip_address: '7', paper_width: '80mm', is_active: true, printer_role: 'bill', is_default: true };
     jest.mocked(fetchPrintersCached).mockResolvedValue({ data: [printer], error: null, cached: false } as never);
-    const sent = jest.mocked(apiFetch).mockResolvedValue({ data: { success: true }, error: null } as never);
     const items = [{ product_name: 'Fazea', qty: 2, price: 140 }];
     await printerService.printBill('T7', 'VL-9', items, 280, false, null, [], 0, null, 0, { name: 'Asha', phone: null });
     const result = await printerService.reprintBill({ orderName: 'T7', invoiceNumber: 'VL-9', items, totalAmount: 280, kots: [], customer: { name: 'Asha', phone: null } });
     expect(result).toEqual({ success: true });
-    const bodies = sent.mock.calls.map((call) => (call[1] as { body: { base64Content: string } }).body.base64Content);
-    expect(bodies).toHaveLength(2);
-    expect(bodies[1]).toBe(bodies[0]);
-    sent.mockResolvedValue({ data: null, error: 'offline' } as never);
+    expect(jobs).toHaveLength(2);
+    expect(jobs[1]).toBe(jobs[0]);
+    agentRefuses = true;
     expect((await printerService.reprintBill({ orderName: 'T7', invoiceNumber: 'VL-9', items, totalAmount: 280 })).success).toBe(false);
     jest.useRealTimers();
   });

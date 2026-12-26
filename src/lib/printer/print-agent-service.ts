@@ -5,8 +5,8 @@ import { Platform } from 'react-native';
  * (repo: grovit-print-agent) that prints to that PC's printers. It listens on
  * localhost only, so only a browser on that same PC can reach it.
  *
- * Task 360: a till with the agent running prints through it; every other device
- * keeps printing through PrintNode.
+ * Task 360: a till with the agent running prints through it. Task 375: PrintNode is gone, so
+ * a device without the agent cannot print bills.
  */
 const PRINT_AGENT_URL = 'http://localhost:4545';
 
@@ -156,10 +156,9 @@ export async function getAgentPrinters(ask = false): Promise<AgentPrinter[] | nu
 const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * The printer on this computer that a saved row should print on, or null to
- * leave it to PrintNode. A PrintNode row is matched by name: PrintNode and the
- * agent both use the Windows printer name. Two rows in use under one name are
- * on different computers, which only PrintNode can tell apart.
+ * The printer on this computer that a saved row should print on, or null when
+ * the agent does not have it. A row saved earlier as a PrintNode one is matched
+ * by name, which is the Windows printer name.
  */
 export function localPrinterName(printer: RoutedPrinter, branchPrinters: RoutedPrinter[], found: AgentPrinter[] | null): string | null {
   if (!found) return null;
@@ -168,10 +167,6 @@ export function localPrinterName(printer: RoutedPrinter, branchPrinters: RoutedP
     wanted = printer.ip_address ?? '';
   } else if (printer.connection === 'printnode') {
     wanted = printer.name;
-    const twin = branchPrinters.some(
-      (p) => p.is_active && p.connection === 'printnode' && p.ip_address !== printer.ip_address && sameName(p.name, printer.name),
-    );
-    if (twin) return null;
   } else {
     return null;
   }

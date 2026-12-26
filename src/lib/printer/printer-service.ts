@@ -5,19 +5,7 @@ import { getBranchTaxPercentage } from '../pos/pos-settings-service';
 import { roundUpToWholeRupee } from '../pos/order-utils';
 import { sendPrintJob, checkAgentHealth, getAgentPrinters, localPrinterName, sendToAgent, type AgentOutcome } from './print-agent-service';
 import { supabase } from '../pos/supabase';
-import { apiFetch } from '../pos/api-client';
 import { billLogoForPrint } from './bill-logo';
-
-export type PrintNodePrinter = {
-  id: number;
-  name: string;
-  state: string; // 'online' | 'offline'
-  default: boolean;
-  computer: {
-    name: string;
-    state: string;
-  };
-};
 
 export type ReceiptBranchInfo = {
   phone?: string | null;
@@ -50,14 +38,6 @@ export const getApiBaseUrl = () => {
   }
   return 'http://localhost:8081';
 };
-
-export async function fetchPrintNodePrinters(): Promise<PrintNodePrinter[]> {
-  const response = await apiFetch<PrintNodePrinter[]>('/api/printers');
-  if (response.error || !response.data) {
-    throw new Error(response.error || 'Failed to fetch printers from server.');
-  }
-  return response.data;
-}
 
 /**
  * Base64 encoding helper for platforms without Buffer.
@@ -143,23 +123,7 @@ export async function diagnosePrinterConnection(
   printer: Omit<Printer, 'id' | 'tenant_id' | 'branch_id'>
 ): Promise<'connected' | 'unreachable' | 'offline' | 'missing'> {
   if (printer.connection === 'printnode' || printer.connection === 'agent') {
-    if (await localRouteFor(printer)) return 'connected';
-    if (printer.connection === 'agent') return 'offline';
-  }
-
-  if (printer.connection === 'printnode') {
-    if (!printer.ip_address) return 'unreachable';
-    try {
-      const res = await apiFetch<PrintNodePrinter[]>(`/api/printers?id=${encodeURIComponent(printer.ip_address)}`);
-      if (res.error || !res.data) return 'unreachable';
-      const data = res.data;
-      if (Array.isArray(data) && data.length > 0 && data[0].state === 'online') {
-        return 'connected';
-      }
-      return 'unreachable';
-    } catch {
-      return 'unreachable';
-    }
+    return (await localRouteFor(printer)) ? 'connected' : 'offline';
   }
 
   const agentOnline = await checkAgentHealth();
@@ -383,7 +347,7 @@ function toJob(lines: string[]): string {
   return encodeBase64(toPrinterBytes(escPosString));
 }
 
-/** Task 360: the printer on this computer that this row prints on, or null when it goes through PrintNode. */
+/** Task 360: the printer on this computer that this row prints on, or null when there is none. */
 async function localRouteFor(printer: Omit<Printer, 'id' | 'tenant_id' | 'branch_id'>): Promise<string | null> {
   let found = await getAgentPrinters();
   // An agent printer has no other way to print, so look again in case it was only just switched on.
@@ -394,45 +358,8 @@ async function localRouteFor(printer: Omit<Printer, 'id' | 'tenant_id' | 'branch
 }
 
 /**
- * Cloud printing via PrintNode API.
- */
-async function printViaPrintNode(printer: Omit<Printer, 'id' | 'tenant_id' | 'branch_id'>, lines: string[], alertOnFailure = true): Promise<boolean> {
-  const printerIdStr = printer.ip_address;
-  if (!printerIdStr) {
-    if (alertOnFailure) Alert.alert('Configuration Error', 'No PrintNode Printer ID configured.');
-    return false;
-  }
-
-  const printerId = parseInt(printerIdStr, 10);
-  if (isNaN(printerId)) {
-    if (alertOnFailure) Alert.alert('Configuration Error', 'Invalid PrintNode Printer ID.');
-    return false;
-  }
-
-  try {
-    const base64Content = toJob(lines);
-
-    console.log('[Printer] Sending cloud print job via PrintNode to printer:', printerId);
-    const response = await apiFetch<{ success: boolean }>('/api/printjobs', {
-      method: 'POST',
-      body: { printerId, base64Content },
-    });
-    if (response.error) {
-      throw new Error(response.error);
-    }
-
-    console.log('[Printer] PrintNode job submitted successfully.');
-    return true;
-  } catch (err: unknown) {
-    console.error('[Printer] PrintNode submission failed:', err);
-    if (alertOnFailure) Alert.alert('Printing Failed', 'Unable to submit the print job to PrintNode. Please try again.');
-    return false;
-  }
-}
-
-/**
- * Sends one job. A printer on this computer is printed to through the print agent
- * (task 360); otherwise a PrintNode printer goes through PrintNode as before.
+ * Sends one job to a printer on this computer through the print agent. A printer saved earlier
+ * as a PrintNode one prints the same way, found by its Windows name.
  */
 async function printRawToPrinter(printer: Omit<Printer, 'id' | 'tenant_id' | 'branch_id'>, lines: string[], alertOnFailure = true): Promise<AgentOutcome> {
   if (printer.connection === 'printnode' || printer.connection === 'agent') {
@@ -441,9 +368,6 @@ async function printRawToPrinter(printer: Omit<Printer, 'id' | 'tenant_id' | 'br
       const outcome = await sendToAgent(local, toJob(lines));
       // It may still come out, so it is not sent a second way.
       if (outcome !== 'not-sent') return outcome;
-    }
-    if (printer.connection === 'printnode') {
-      return (await printViaPrintNode(printer, lines, alertOnFailure)) ? 'sent' : 'not-sent';
     }
     if (alertOnFailure) Alert.alert('Printer Offline', `${printer.name} prints from the computer it is connected to. Check it is on and Grovit Print Agent is running there.`);
     return 'not-sent';
@@ -596,7 +520,7 @@ export const printerService = {
       if (!id) {
         throw new Error('No printer configured.');
       }
-      const route = (await localRouteFor(printer)) ? 'this computer' : 'PrintNode';
+      const route = 'this computer';
       const width = printer.paper_width === '58mm' ? 32 : 42;
       const divider = '-'.repeat(width) + '\n';
       const testReceipt = [
@@ -610,9 +534,7 @@ export const printerService = {
       const outcome = await printRawToPrinter(printer, testReceipt, false);
       if (outcome === 'unsure') throw new Error('The printer did not answer. Check whether the page came out.');
       if (outcome !== 'sent') {
-        throw new Error(printer.connection === 'agent'
-          ? 'Grovit Print Agent is not running on this computer, or the printer is not connected to it.'
-          : 'PrintNode could not take the test page.');
+        throw new Error('Grovit Print Agent is not running on this computer, or the printer is not connected to it.');
       }
       return route;
     }

@@ -700,7 +700,7 @@ export default function PosBillingScreen() {
 
     // saveAndPrint queues the bill on the configured printer. The second print
     // that used to follow here (for tills with the pre-July local printer
-    // setting) sent every provisional bill to PrintNode twice.
+    // setting) printed every provisional bill twice.
     const success = await saveAndPrint();
     if (success) {
       showToast('Provisional bill sent to the printer.');

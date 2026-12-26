@@ -74,6 +74,16 @@ export async function fetchPrintersCached(forceFresh = false): Promise<ServiceRe
   return { data: result.data, error: null, cached: false };
 }
 
+/** Windows' own "printers" that write a file instead of paper. */
+export const FILE_PRINTER = /print to pdf|xps document writer|onenote|^fax$|^send to|anydesk/i;
+
+const nameKey = (name: string): string => name.trim().toLowerCase();
+
+/** True when another printer in use here already has this name, which the till cannot tell apart. */
+export function nameInUse(name: string, id: string | undefined, rows: readonly Pick<Printer, 'id' | 'name' | 'is_active'>[]): boolean {
+  return rows.some((row) => row.is_active && row.id !== id && nameKey(row.name) === nameKey(name));
+}
+
 /**
  * Saves a new printer configuration or updates an existing one.
  */
@@ -83,6 +93,19 @@ export async function savePrinter(
   clearPrinterCache();
   try {
     const { tenant_id, branch_id } = getTenantContext();
+
+    if (input.is_active) {
+      const { data: rows, error: rowsError } = await supabase
+        .from('printers')
+        .select('id, name, is_active')
+        .eq('tenant_id', tenant_id)
+        .eq('branch_id', branch_id)
+        .eq('is_active', true);
+      if (rowsError) return { data: null, error: 'Unable to save printer configuration.' };
+      if (nameInUse(input.name, input.id, (rows ?? []) as Pick<Printer, 'id' | 'name' | 'is_active'>[])) {
+        return { data: null, error: 'A printer with this name is already in use here. Switch that one off first.' };
+      }
+    }
 
     const payload = {
       tenant_id,
@@ -175,83 +198,6 @@ export async function deletePrinter(id: string): Promise<ServiceResult<void>> {
     return { data: null, error: 'Unable to delete printer.' };
   }
 }
-
-/**
- * Synchronizes discovered PrintNode printers with the database.
- * Inserts new ones as disabled and updates names/hostnames of existing ones.
- */
-export async function syncPrintNodePrinters(
-  pnPrinters: { id: number; name: string; computer?: { name: string } }[]
-): Promise<ServiceResult<void>> {
-  clearPrinterCache();
-  try {
-    const { tenant_id, branch_id } = getTenantContext();
-
-    // 1. Fetch existing configured printers from DB
-    const { data: existing, error } = await supabase
-      .from('printers')
-      .select('*')
-      .eq('tenant_id', tenant_id)
-      .eq('branch_id', branch_id);
-
-    if (error) {
-      return { data: null, error: 'Failed to fetch existing printers for sync.' };
-    }
-
-    const existingPrinters = (existing ?? []) as Printer[];
-
-    // 2. Loop and sync
-    for (const p of pnPrinters) {
-      const pIdStr = String(p.id);
-      const matched = existingPrinters.find(x => x.ip_address === pIdStr);
-
-      if (matched) {
-        // Update name and OS printer hostname if changed
-        const { error: updateErr } = await supabase
-          .from('printers')
-          .update({
-            name: p.name,
-          })
-          .eq('id', matched.id)
-          .eq('tenant_id', tenant_id)
-          .eq('branch_id', branch_id);
-
-        if (updateErr) {
-          console.warn('[Printer DB] Sync update failed for printer ID:', p.id, updateErr);
-        }
-      } else {
-        // Insert new printer configuration (disabled by default)
-        const { error: insertErr } = await supabase
-          .from('printers')
-          .insert({
-            tenant_id,
-            branch_id,
-            name: p.name,
-            type: 'epson_thermal',
-            connection: 'printnode',
-            ip_address: pIdStr,
-            port: 9100,
-            paper_width: '80mm',
-            printer_role: 'bill',
-            is_default: false,
-            is_active: false,
-          });
-
-        if (insertErr) {
-          console.warn('[Printer DB] Sync insert failed for printer ID:', p.id, insertErr);
-        }
-      }
-    }
-
-    return { data: undefined, error: null };
-  } catch (err) {
-    console.error('syncPrintNodePrinters failed', err);
-    return { data: null, error: 'Unable to sync PrintNode printers. Please try again.' };
-  }
-}
-
-/** Windows' own "printers" that write a file instead of paper. */
-const FILE_PRINTER = /print to pdf|xps document writer|onenote|^fax$|^send to|anydesk/i;
 
 /**
  * Task 360: saves the printers the print agent found on this computer, switched
