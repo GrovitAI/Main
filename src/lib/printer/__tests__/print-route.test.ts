@@ -31,10 +31,8 @@ describe('which printers print on this computer', () => {
     expect(localPrinterName(row(), [row()], [{ name: 'EPSON TM-T82', state: 'offline' }])).toBeNull();
   });
 
-  test('not when two printers in use share the name, since only PrintNode can tell them apart', () => {
-    expect(localPrinterName(row(), [row(), row({ ip_address: '43' })], ready)).toBeNull();
-    // One that is switched off does not count.
-    expect(localPrinterName(row(), [row(), row({ ip_address: '43', is_active: false })], ready)).toBe('EPSON TM-T82');
+  test('two saved rows under one name are the same printer on this computer', () => {
+    expect(localPrinterName(row(), [row(), row({ ip_address: '43' })], ready)).toBe('EPSON TM-T82');
   });
 
   test('an agent printer is found by the Windows name it was saved with', () => {
@@ -61,7 +59,6 @@ function agent(print: Reply | null): jest.Mock {
 }
 
 const jobsToAgent = (mock: jest.Mock) => mock.mock.calls.filter(([url]) => String(url).endsWith('/print'));
-const jobsToPrintNode = () => (apiFetch as jest.Mock).mock.calls.filter(([path]) => path === '/api/printjobs');
 const bill = () => printerService.reprintBill({ orderName: 'T1', invoiceNumber: 'KLT-0001', items: [{ product_name: 'Laban', qty: 1, price: 90 }], totalAmount: 90 });
 
 describe('printing a bill', () => {
@@ -77,38 +74,33 @@ describe('printing a bill', () => {
     jest.restoreAllMocks();
   });
 
-  test('goes through the agent when it is running and has the printer, and not through PrintNode too', async () => {
+  test('goes through the agent when it is running and has the printer', async () => {
     const mock = agent({ ok: true, body: { success: true } });
     await expect(bill()).resolves.toEqual({ success: true });
     expect(jobsToAgent(mock)).toHaveLength(1);
     expect(JSON.parse(String(jobsToAgent(mock)[0][1].body))).toMatchObject({ printerName: 'EPSON TM-T82', contentType: 'raw_base64' });
-    expect(jobsToPrintNode()).toHaveLength(0);
   });
 
-  test('goes through PrintNode when there is no agent', async () => {
+  test('does not print, and says so, when there is no agent', async () => {
     agent(null);
-    await expect(bill()).resolves.toEqual({ success: true });
-    expect(jobsToPrintNode()).toHaveLength(1);
+    await expect(bill()).resolves.toMatchObject({ success: false });
   });
 
-  test('goes through PrintNode when the agent cannot print it', async () => {
+  test('does not print when the agent cannot print it', async () => {
     const mock = agent({ ok: false, body: { error: 'The printer or spooler refused the job.' } });
-    await expect(bill()).resolves.toEqual({ success: true });
+    await expect(bill()).resolves.toMatchObject({ success: false });
     expect(jobsToAgent(mock)).toHaveLength(1);
-    expect(jobsToPrintNode()).toHaveLength(1);
   });
 
   test('is not sent again when the agent cannot say whether it printed', async () => {
     agent({ ok: false, body: { error: 'The spooler did not answer within 30s.' } });
     await expect(bill()).resolves.toMatchObject({ success: false });
-    expect(jobsToPrintNode()).toHaveLength(0);
   });
 
   test('never looks for the agent on a phone', async () => {
     Object.defineProperty(global.navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 14)', configurable: true });
     const mock = agent({ ok: true, body: { success: true } });
-    await expect(bill()).resolves.toEqual({ success: true });
+    await expect(bill()).resolves.toMatchObject({ success: false });
     expect(mock).not.toHaveBeenCalled();
-    expect(jobsToPrintNode()).toHaveLength(1);
   });
 });

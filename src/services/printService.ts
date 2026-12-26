@@ -23,7 +23,7 @@ async function resolveHealthPrinter(): Promise<Printer | null> {
 }
 
 /**
- * Checks whether the default PrintNode billing printer is online.
+ * Checks whether the default billing printer is reachable through the print agent.
  */
 export async function isPrintAgentRunning(): Promise<boolean> {
   try {

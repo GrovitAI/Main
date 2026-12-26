@@ -79,23 +79,6 @@ export const FILE_PRINTER = /print to pdf|xps document writer|onenote|^fax$|^sen
 
 const nameKey = (name: string): string => name.trim().toLowerCase();
 
-/**
- * Task 375: the PrintNode printers worth saving. PrintNode lists the same till printer once for
- * every computer it was ever set up on, so one whose name this branch already has, one that only
- * writes a file, and a repeat inside the list itself are left out.
- */
-export function newPrintNodePrinters<T extends { id: number; name: string }>(found: readonly T[], saved: readonly Pick<Printer, 'name' | 'ip_address'>[]): T[] {
-  const taken = new Set(saved.map((row) => nameKey(row.name)));
-  const fresh: T[] = [];
-  for (const p of found) {
-    const key = nameKey(p.name);
-    if (FILE_PRINTER.test(p.name.trim()) || taken.has(key)) continue;
-    taken.add(key);
-    fresh.push(p);
-  }
-  return fresh;
-}
-
 /** True when another printer in use here already has this name, which the till cannot tell apart. */
 export function nameInUse(name: string, id: string | undefined, rows: readonly Pick<Printer, 'id' | 'name' | 'is_active'>[]): boolean {
   return rows.some((row) => row.is_active && row.id !== id && nameKey(row.name) === nameKey(name));
@@ -213,82 +196,6 @@ export async function deletePrinter(id: string): Promise<ServiceResult<void>> {
     return { data: undefined, error: null };
   } catch {
     return { data: null, error: 'Unable to delete printer.' };
-  }
-}
-
-/**
- * Synchronizes discovered PrintNode printers with the database.
- * Inserts new ones as disabled and updates names/hostnames of existing ones.
- */
-export async function syncPrintNodePrinters(
-  pnPrinters: { id: number; name: string; computer?: { name: string } }[]
-): Promise<ServiceResult<void>> {
-  clearPrinterCache();
-  try {
-    const { tenant_id, branch_id } = getTenantContext();
-
-    // 1. Fetch existing configured printers from DB
-    const { data: existing, error } = await supabase
-      .from('printers')
-      .select('*')
-      .eq('tenant_id', tenant_id)
-      .eq('branch_id', branch_id);
-
-    if (error) {
-      return { data: null, error: 'Failed to fetch existing printers for sync.' };
-    }
-
-    const existingPrinters = (existing ?? []) as Printer[];
-
-    // 2. Loop and sync: a printer this branch already has by name is not added again.
-    const addable = new Set(newPrintNodePrinters(pnPrinters, existingPrinters).map((p) => p.id));
-    for (const p of pnPrinters) {
-      const pIdStr = String(p.id);
-      const matched = existingPrinters.find(x => x.ip_address === pIdStr);
-      if (!matched && !addable.has(p.id)) continue;
-
-      if (matched) {
-        // Update name and OS printer hostname if changed
-        const { error: updateErr } = await supabase
-          .from('printers')
-          .update({
-            name: p.name,
-          })
-          .eq('id', matched.id)
-          .eq('tenant_id', tenant_id)
-          .eq('branch_id', branch_id);
-
-        if (updateErr) {
-          console.warn('[Printer DB] Sync update failed for printer ID:', p.id, updateErr);
-        }
-      } else {
-        // Insert new printer configuration (disabled by default)
-        const { error: insertErr } = await supabase
-          .from('printers')
-          .insert({
-            tenant_id,
-            branch_id,
-            name: p.name,
-            type: 'epson_thermal',
-            connection: 'printnode',
-            ip_address: pIdStr,
-            port: 9100,
-            paper_width: '80mm',
-            printer_role: 'bill',
-            is_default: false,
-            is_active: false,
-          });
-
-        if (insertErr) {
-          console.warn('[Printer DB] Sync insert failed for printer ID:', p.id, insertErr);
-        }
-      }
-    }
-
-    return { data: undefined, error: null };
-  } catch (err) {
-    console.error('syncPrintNodePrinters failed', err);
-    return { data: null, error: 'Unable to sync PrintNode printers. Please try again.' };
   }
 }
 

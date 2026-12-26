@@ -3,7 +3,7 @@ import type { PosOrderItem, KotTicket } from './order-types';
 
 /**
  * Printing never holds up saving an order. The cashier used to wait for every
- * KOT and bill to reach PrintNode before the order was saved; now each job
+ * KOT and bill to reach the printer before the order was saved; now each job
  * joins this queue and the call returns at once. Jobs still run one at a time,
  * so tickets come out in the order they were sent (KOT before its bill).
  * Both printers catch their own errors and alert the cashier.
