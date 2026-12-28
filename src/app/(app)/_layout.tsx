@@ -12,6 +12,7 @@ import type { PosSession } from '@/lib/pos/session-context';
 import { colors } from '@/lib/pos/brand';
 import { QrOrdersBanner } from '@/components/qr/QrOrdersBanner';
 import { useSessionStore } from '@/lib/pos/use-session-store';
+import { warmKitchen } from '@/lib/pos/use-kitchen-store';
 import { PhoneWebFrame } from '@/components/phone/PhoneWebFrame';
 import { TabScene } from '@/components/ui/TabScene';
 import { DailyWorkNavigation } from '@/components/layout/DailyWorkNavigation';
@@ -483,6 +484,16 @@ export default function AppTabLayout() {
       window.removeEventListener('keydown', handleGlobalKeyDown, true);
     };
   }, [roleTabs, barTabs, dailyWorkNavigation, dailyWorkDesktop, dailyWorkSidebar, session]);
+
+  // Task 379: an owner or admin reaches the kitchen from here, so its data loads quietly a moment after
+  // the app is up (not racing the first screen) and is ready when they open it.
+  const warmsKitchen = (session?.role === 'owner' || session?.role === 'admin')
+    && (session?.accessibleBranches ?? []).some((b) => b.branch_type === 'CENTRAL_KITCHEN' || b.branch_type === 'WAREHOUSE');
+  useEffect(() => {
+    if (!warmsKitchen) return;
+    const timer = setTimeout(warmKitchen, 1500);
+    return () => clearTimeout(timer);
+  }, [warmsKitchen]);
 
   const userRole = session?.role || 'cashier';
   const initialRouteName = getInitialRouteNameForRole(userRole, isPhone);
