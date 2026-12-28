@@ -25,6 +25,9 @@ export type OpenOrder = {
   held_at?: string | null;
   paid_at?: string | null;
   cancelled_at?: string | null;
+  /** Task 377: who cancelled it and why, kept on a cancelled bill. */
+  cancelled_by?: string | null;
+  cancellation_reason?: string | null;
   completed_at?: string | null;
   notes?: string | null;
 
