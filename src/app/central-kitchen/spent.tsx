@@ -56,6 +56,8 @@ export default function SpentScreen() {
   const [mode, setMode] = useState<KitchenMode>('cash');
   const [date, setDate] = useState(localDateKey());
   const [note, setNote] = useState('');
+  // Task 378: a Spent entry's own note (the entry's note column holds the particular).
+  const [memo, setMemo] = useState('');
   const [lockReason, setLockReason] = useState('');
   const [docs, setDocs] = useState<KitchenOpenDocument[]>([]);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -96,6 +98,7 @@ export default function SpentScreen() {
     setMode(editing.mode ?? 'cash');
     setDate(editing.entry_date);
     setNote(editing.note ?? '');
+    setMemo(editing.memo ?? '');
     if (editing.type === 'spent') {
       const name = (editing.note ?? '').trim() || (editing.category ?? '');
       const byName = data.purchaseCategories.find((c) => !c.parent_id && c.name.trim().toLocaleLowerCase() === (editing.category ?? '').trim().toLocaleLowerCase());
@@ -189,7 +192,7 @@ export default function SpentScreen() {
   };
 
   // Task 221: Back asks first once something is typed; never after the save.
-  const typed = useTypedChanges(JSON.stringify({ amountText: amountText.trim(), note: note.trim(), picked: picked?.name ?? query.trim(), shares }), prefilled);
+  const typed = useTypedChanges(JSON.stringify({ amountText: amountText.trim(), note: note.trim(), memo: memo.trim(), picked: picked?.name ?? query.trim(), shares }), prefilled);
   useLeaveGuard(typed && !done.saved, 'What you entered');
   const save = async () => {
     if (!canSave) return;
@@ -199,7 +202,7 @@ export default function SpentScreen() {
       isVendor && partyId
         ? { type: 'paid', party_id: partyId, entry_date: date, amount, mode, note: note.trim() || null, covers }
         : {
-          type: 'spent', entry_date: date, amount, mode: later ? null : mode, category: place?.top.name ?? 'Other', note: null,
+          type: 'spent', entry_date: date, amount, mode: later ? null : mode, category: place?.top.name ?? 'Other', note: null, memo: memo.trim() || null,
           ...(later ? { paid: false, party_id: payeeId } : {}),
           spend: {
             particular_id: picked?.id ?? null, particular_name: picked?.name ?? '', category_id: categoryId ?? '',
@@ -252,6 +255,7 @@ export default function SpentScreen() {
       {later ? <ValueRow label="Pay to" value={payee?.name} required onPress={() => setPicker('payee')} /> : null}
       {maySplit ? <ValueRow label="Split with branches" value={splitLabel(shares) ?? (split.ticked.length ? `${split.ticked.length} ${split.ticked.length === 1 ? 'branch' : 'branches'} · equal` : null)} placeholder="Add" action={split.ticked.length ? 'chevron' : 'plus'} onPress={() => { setPadOpen(false); setPicker('split'); }} /> : null}
       <WhenRow date={date} onChange={setDate} lockReason={lockReason} onLockReason={setLockReason} />
+      <NoteRow value={memo} onChange={setMemo} />
     </SettingsGroup>
   ) : (
     <Field label="Particular">

@@ -127,7 +127,8 @@ export function EntryActions({ entry, onClose, itemsById, partiesById, previousE
         <View className="border-t border-border-soft" style={{ paddingTop: 4 }}>
           {payment ? <Meta label="Paid by" value={payment} /> : null}
           <Meta label="Entered" value={`${entry.created_by}, ${historyTimeLabel(entry.created_at).replace(' IST', '')}`} />
-          {entry.note ? <Meta label="Note" value={entry.note} /> : null}
+          {entry.note ? <Meta label={entry.type === 'spent' && entry.memo ? 'For' : 'Note'} value={entry.note} /> : null}
+          {entry.memo ? <Meta label="Note" value={entry.memo} /> : null}
         </View>
         {shares.length > 0 && access.showAmounts ? (
           <View className="border-t border-border-soft" style={{ paddingTop: 4 }}>

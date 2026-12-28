@@ -127,6 +127,8 @@ export type KitchenEntry = {
   mode: KitchenMode | null;
   category: string | null;
   note: string | null;
+  /** Task 378: the person's own note on a Spent entry (its note column holds the particular). */
+  memo?: string | null;
   created_by: string;
   /** The login that made it (set by the database since task 202; older entries have none). */
   created_by_id?: string | null;
@@ -191,7 +193,7 @@ export type PostEntryInput =
   | { type: 'received' | 'paid'; party_id: string; entry_date?: string; amount: number; mode: KitchenMode; note?: string | null; covers?: CoverInput[] }
   /** Task 313: paid false is Pay later, with the vendor in party_id and no mode. */
   /** Task 352: `shares` is what branches owe towards it. */
-  | { type: 'spent'; entry_date?: string; amount: number; mode: KitchenMode | null; category: string; note?: string | null; spend?: SpendDetails; paid?: boolean; party_id?: string | null; shares?: { party_id: string; amount: number }[] }
+  | { type: 'spent'; entry_date?: string; amount: number; mode: KitchenMode | null; category: string; note?: string | null; memo?: string | null; spend?: SpendDetails; paid?: boolean; party_id?: string | null; shares?: { party_id: string; amount: number }[] }
   /** Task 313: Pending from earlier: what a branch or vendor stood at as of a date. */
   | { type: 'carried'; party_id: string; entry_date: string; amount: number; note?: string | null }
   | { type: 'made' | 'count'; item_id: string; entry_date?: string; qty: number; note?: string | null }
