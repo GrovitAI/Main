@@ -182,6 +182,23 @@ export function lastCostByItem(entries: readonly KitchenEntry[]): Map<string, nu
   return out;
 }
 
+/**
+ * Task 376: the price paid for each item on a day. It is the last buy on or before that day; an item
+ * first bought later takes its first buy after (the nearest price in time), so nothing is left unpriced.
+ */
+export function costsAsOf(entries: readonly KitchenEntry[], asOf: string): Map<string, number> {
+  const out = new Map<string, number>();
+  const later = new Map<string, number>();
+  for (const e of newestFirst(entries)) {
+    if (e.type !== 'bought' || !isPosted(e)) continue;
+    for (const l of e.lines) {
+      if (e.entry_date <= asOf) { if (!out.has(l.item_id)) out.set(l.item_id, l.price); } else later.set(l.item_id, l.price);
+    }
+  }
+  for (const [id, price] of later) if (!out.has(id)) out.set(id, price);
+  return out;
+}
+
 export type StockMovement = { opening: number; in: number; out: number; counted: number; closing: number };
 
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
@@ -235,6 +252,7 @@ export function stockUnitValue(item: { id: string; item_kind: string; cost_price
  */
 export function stockWorth(
   items: readonly KitchenItem[], moves: ReadonlyMap<string, StockMovement>, lastCost: ReadonlyMap<string, number>, kind: KitchenItem['item_kind'],
+  closingCost: ReadonlyMap<string, number> = lastCost,
 ): { opening: number; closing: number; unpriced: number } {
   let opening = 0;
   let closing = 0;
@@ -243,10 +261,11 @@ export function stockWorth(
     if (!it.is_active || it.item_kind !== kind) continue;
     const m = moves.get(it.id);
     if (!m) continue;
-    const unit = stockUnitValue(it, lastCost);
-    if (unit === null) { if (m.closing !== 0 || m.opening !== 0) unpriced += 1; continue; }
-    opening += Math.max(0, m.opening) * unit;
-    closing += Math.max(0, m.closing) * unit;
+    const openUnit = stockUnitValue(it, lastCost);
+    const closeUnit = stockUnitValue(it, closingCost);
+    if ((openUnit === null && m.opening !== 0) || (closeUnit === null && m.closing !== 0)) unpriced += 1;
+    if (openUnit !== null) opening += Math.max(0, m.opening) * openUnit;
+    if (closeUnit !== null) closing += Math.max(0, m.closing) * closeUnit;
   }
   return { opening, closing, unpriced };
 }

@@ -14,7 +14,8 @@ import { useResponsive } from '@/lib/pos/useResponsive';
 import { fetchKitchenStockEntries } from '@/lib/pos/kitchen-service';
 import { kitchenCsvCell, kitchenMonthLabel, kitchenMonthRange, kitchenRangeLabel, kitchenToday, shiftKitchenMonth, validKitchenDate, type KitchenDateRange } from '@/lib/pos/kitchen-analytics-utils';
 import { buildProfit, profitSheetRows, type ProfitLine } from '@/lib/pos/kitchen-profit-utils';
-import { cleanTypedNumber, formatMoney, lastCostByItem, parseAmount, stockMovements, stockWorth } from '@/lib/pos/kitchen-utils';
+import { cleanTypedNumber, formatMoney, costsAsOf, parseAmount, stockMovements, stockWorth } from '@/lib/pos/kitchen-utils';
+import { addDays } from '@/lib/pos/finance-utils';
 import { downloadWorkbook, MONEY_FORMAT } from '@/lib/pos/xlsx-export';
 import type { KitchenEntry, KitchenPartyKind } from '@/lib/pos/kitchen-types';
 import { Card, KHeader, KScreen, LinkButton, Notice, SkeletonRows, useDesktopDensity } from './ui';
@@ -125,9 +126,11 @@ export function ClosingProfit() {
   const stock = useMemo(() => {
     if (!stockEntries) return null;
     const moves = stockMovements(stockEntries, kitchen.items, range.startDate, range.endDate);
-    const lastCost = lastCostByItem(kitchen.entries);
-    const raw = stockWorth(kitchen.items, moves, lastCost, 'raw_material');
-    const goods = stockWorth(kitchen.items, moves, lastCost, 'finished_good');
+    const all = [...kitchen.entries, ...stockEntries];
+    const openCost = costsAsOf(all, addDays(range.startDate, -1));
+    const closeCost = costsAsOf(all, range.endDate);
+    const raw = stockWorth(kitchen.items, moves, openCost, 'raw_material', closeCost);
+    const goods = stockWorth(kitchen.items, moves, openCost, 'finished_good', closeCost);
     return { opening: raw.opening + goods.opening, closing: raw.closing + goods.closing, unpriced: raw.unpriced + goods.unpriced };
   }, [stockEntries, kitchen.items, kitchen.entries, range.startDate, range.endDate]);
 
