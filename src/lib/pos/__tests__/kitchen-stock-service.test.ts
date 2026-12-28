@@ -74,3 +74,14 @@ test('items still load from a database before the catalogue (task 295), without 
   expect(res.data?.[0]).toMatchObject({ cost_price: 48.5, packing_price: null, category_id: null });
   expect(calls.filter(([method]) => method === 'select').map(([, args]) => String(args[0]).includes('category_id'))).toEqual([true, false]);
 });
+
+// Task 378: a Spent entry's own note travels with it, and an empty one clears it.
+test('a spent entry sends its note as memo, trimmed, or null when empty', async () => {
+  (supabase.rpc as jest.Mock).mockResolvedValue({ data: null, error: null });
+  const spend = { type: 'spent' as const, amount: 120, mode: 'cash' as const, category: 'Food Cost' };
+  await postKitchenEntry({ ...spend, memo: '  Bill 4417, paid to the driver ' });
+  expect(supabase.rpc).toHaveBeenLastCalledWith('kitchen_post_entry', { p: expect.objectContaining({ type: 'spent', memo: 'Bill 4417, paid to the driver' }) });
+  await postKitchenEntry({ ...spend, memo: '   ' });
+  expect(supabase.rpc).toHaveBeenLastCalledWith('kitchen_post_entry', { p: expect.objectContaining({ type: 'spent', memo: null }) });
+  jest.restoreAllMocks();
+});
