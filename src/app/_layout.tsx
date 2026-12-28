@@ -5,8 +5,9 @@ import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useSessionStore } from '@/lib/pos/use-session-store';
+import { warmKitchen } from '@/lib/pos/use-kitchen-store';
 import { ApprovalProvider } from '@/lib/approval/ApprovalContext';
-import { getDefaultHrefForSession } from '@/lib/pos/tab-config';
+import { getDefaultHrefForSession, isCentralKitchenSession } from '@/lib/pos/tab-config';
 import { BREAKPOINTS } from '@/lib/pos/useResponsive';
 import { useSupabaseAutoRefresh } from '@/lib/pos/use-supabase-auto-refresh';
 import { TestDatabaseBanner } from '@/components/ui/TestDatabaseBanner';
@@ -58,6 +59,11 @@ export default function RootLayout() {
   usePushNotifications(!isRestoring && !restoreError);
   // A hover highlight on everything clickable in a browser (task 225).
   useWebHover();
+
+  // Task 379: a kitchen login lands on the kitchen, so its data starts loading the moment the sign-in is known.
+  useEffect(() => {
+    if (!isRestoring && !restoreError && session && isCentralKitchenSession(session)) warmKitchen();
+  }, [isRestoring, restoreError, session]);
 
   useEffect(() => {
     async function checkSession() {

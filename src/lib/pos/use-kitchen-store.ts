@@ -113,6 +113,15 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
 }));
 
 /**
+ * Task 379: starts the first load before a kitchen screen is up, so the data is already coming (or here)
+ * when the person opens the kitchen. Does nothing once loaded or while a load is running.
+ */
+export function warmKitchen(): void {
+  const state = useKitchenStore.getState();
+  if (!state.loaded && !state.loading) void state.load(true);
+}
+
+/**
  * The store, loaded on first use and refreshed when a screen comes back into view with data older
  * than FOCUS_STALE_MS. Saves reload it straight away, and pull to refresh always does; before
  * task 250 every focus of every screen reloaded everything, which made phones lag.
