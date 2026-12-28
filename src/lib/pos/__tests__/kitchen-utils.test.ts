@@ -6,7 +6,7 @@ import {
   batchDayTotals,
   changesToday,
   stockOnDay,
-  stockWorth,
+  stockWorth, costsAsOf,
   finishedCountMissing,
   countedOnDay,
   entryBrief,
@@ -655,5 +655,26 @@ describe('missed finished-goods count', () => {
     expect(finishedCountMissing([count('g', '2026-11-18', { voided_at: '2026-11-18T10:00:00Z' })], goods, '2026-11-18')).toBe(true);
     expect(finishedCountMissing([count('g', '2026-11-18')], goods, '2026-11-18')).toBe(false);
     expect(finishedCountMissing([], goods.slice(1), '2026-11-18')).toBe(false);
+  });
+});
+
+// Task 376: stock is worth the price paid on that day, not the newest price.
+describe('prices on a day', () => {
+  const buy = (id: string, date: string, item: string, price: number): KitchenEntry =>
+    ({ id, type: 'bought', entry_date: date, created_at: date + 'T10:00:00Z', voided_at: null, lines: [{ id: id + 'l', item_id: item, qty: 1, price, line: price }] }) as unknown as KitchenEntry;
+  const buys = [buy('b1', '2026-11-04', 'a', 365), buy('b2', '2026-12-19', 'a', 925), buy('b3', '2026-12-21', 'a', 837.5), buy('b4', '2026-11-10', 'n', 617)];
+  it('takes the last buy on or before the day', () => {
+    expect(costsAsOf(buys, '2026-11-30').get('a')).toBe(365);
+    expect(costsAsOf(buys, '2026-12-20').get('a')).toBe(925);
+    expect(costsAsOf(buys, '2026-12-31').get('a')).toBe(837.5);
+  });
+  it('takes the first later buy when nothing was bought yet', () => {
+    expect(costsAsOf(buys, '2026-10-31').get('a')).toBe(365);
+    expect(costsAsOf(buys, '2026-10-31').get('n')).toBe(617);
+  });
+  it('values the opening and the closing at their own prices', () => {
+    const items = [{ id: 'a', name: 'a', item_kind: 'raw_material', unit: 'pcs', sell_price: null, cost_price: null, packing_price: null, category_id: null, stock: 0, is_active: true, updated_at: '' }] as unknown as KitchenItem[];
+    const moves = new Map([['a', { opening: 80, in: 0, out: 0, counted: 0, closing: 108 }]]);
+    expect(stockWorth(items, moves, costsAsOf(buys, '2026-10-31'), 'raw_material', costsAsOf(buys, '2026-12-20'))).toEqual({ opening: 29200, closing: 99900, unpriced: 0 });
   });
 });

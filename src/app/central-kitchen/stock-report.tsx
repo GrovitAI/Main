@@ -7,7 +7,8 @@ import { backToKitchen } from '@/lib/pos/kitchen-nav';
 import { fetchKitchenStockEntries } from '@/lib/pos/kitchen-service';
 import { useKitchenAccess, useKitchenData } from '@/lib/pos/use-kitchen-store';
 import { kitchenMonthRange, kitchenToday, validKitchenDate } from '@/lib/pos/kitchen-analytics-utils';
-import { formatMoney, formatQty, lastCostByItem, stockMovements, stockUnitValue, stockWorth, type StockMovement } from '@/lib/pos/kitchen-utils';
+import { formatMoney, formatQty, costsAsOf, stockMovements, stockUnitValue, stockWorth, type StockMovement } from '@/lib/pos/kitchen-utils';
+import { addDays } from '@/lib/pos/finance-utils';
 import type { KitchenEntry, KitchenItem } from '@/lib/pos/kitchen-types';
 import { Empty, KHeader, KScreen, Notice, Segmented, useDesktopDensity } from '@/components/kitchen/ui';
 import { ReportDateRange } from '@/components/kitchen/ReportDateRange';
@@ -48,9 +49,10 @@ export default function StockReportScreen() {
   }, [range.startDate, data.loadedAt]);
 
   const moves = useMemo(() => (entries && !error ? stockMovements(entries, data.items, range.startDate, range.endDate) : null), [entries, error, data.items, range]);
-  const lastCost = useMemo(() => lastCostByItem(data.entries), [data.entries]);
+  const openCost = useMemo(() => costsAsOf([...data.entries, ...(entries ?? [])], addDays(range.startDate, -1)), [data.entries, entries, range.startDate]);
+  const closeCost = useMemo(() => costsAsOf([...data.entries, ...(entries ?? [])], range.endDate), [data.entries, entries, range.endDate]);
   const rows = useMemo(() => data.items.filter((i) => i.is_active && i.item_kind === kind).sort((a, b) => a.name.localeCompare(b.name)), [data.items, kind]);
-  const totals = useMemo(() => (moves ? stockWorth(data.items, moves, lastCost, kind) : { opening: 0, closing: 0, unpriced: 0 }), [data.items, moves, lastCost, kind]);
+  const totals = useMemo(() => (moves ? stockWorth(data.items, moves, openCost, kind, closeCost) : { opening: 0, closing: 0, unpriced: 0 }), [data.items, moves, openCost, closeCost, kind]);
 
   return (
     <KScreen wide>
@@ -76,7 +78,7 @@ export default function StockReportScreen() {
               {rows.map((it, i) => {
                 const m = moves.get(it.id);
                 if (!m) return null;
-                const unit = stockUnitValue(it, lastCost);
+                const unit = stockUnitValue(it, closeCost);
                 const value = showAmounts ? (unit === null ? '—' : formatMoney(Math.max(0, m.closing) * unit)) : null;
                 return desktop ? <DesktopRow key={it.id} it={it} m={m} value={value} /> : <PhoneRow key={it.id} it={it} m={m} value={value} first={i === 0} />;
               })}
