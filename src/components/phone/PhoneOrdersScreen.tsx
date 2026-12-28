@@ -35,6 +35,8 @@ export interface Order {
   total: number;
   items: OrderItem[];
   paymentMethod?: string;
+  /** Task 377: who cancelled a cancelled bill, when and why. */
+  cancelledNote?: string | null;
 }
 
 export interface OrderSummaryKPIs {
@@ -78,6 +80,8 @@ export interface PhoneOrdersScreenProps {
   onSettle: (order: Order) => void;
   onEditBill: (order: Order) => void;
   onReprint: (order: Order) => void;
+  /** Task 377: set for an owner; a settled bill then shows Cancel bill. */
+  onCancelBill?: (order: Order) => void;
 }
 
 export const PhoneOrdersScreen: React.FC<PhoneOrdersScreenProps> = ({
@@ -110,6 +114,7 @@ export const PhoneOrdersScreen: React.FC<PhoneOrdersScreenProps> = ({
   onSettle,
   onEditBill,
   onReprint,
+  onCancelBill,
 }) => {
 
   const renderTabs = () => (
@@ -328,6 +333,7 @@ export const PhoneOrdersScreen: React.FC<PhoneOrdersScreenProps> = ({
                     <Text className="text-[#0f2744] font-medium">{selectedOrder.paymentMethod}</Text>
                   </View>
                 )}
+                {selectedOrder.cancelledNote ? <Text className="text-[#b91c1c] font-semibold mb-2">{selectedOrder.cancelledNote}</Text> : null}
                 <View className="flex-row justify-between items-center mt-2">
                   <Text className="font-bold text-lg text-[#0f2744]">Total</Text>
                   <Text className="font-bold text-2xl text-[#0066b2]">₹{selectedOrder.total.toFixed(2)}</Text>
@@ -335,6 +341,11 @@ export const PhoneOrdersScreen: React.FC<PhoneOrdersScreenProps> = ({
               </View>
             </ScrollView>
 
+            {onCancelBill && selectedOrder.status === 'Paid' ? (
+              <Pressable onPress={() => onCancelBill(selectedOrder)} accessibilityRole="button" accessibilityLabel="Cancel bill" className="h-11 items-center justify-center border-t border-[#c5d9eb] bg-white">
+                <Text className="text-[#b91c1c] font-bold">Cancel bill</Text>
+              </Pressable>
+            ) : null}
             <View className="p-4 border-t border-[#c5d9eb] bg-white flex-row flex-wrap justify-between">
               <Pressable 
                 onPress={() => onOpenInPOS(selectedOrder)}

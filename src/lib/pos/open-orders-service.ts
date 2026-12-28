@@ -31,6 +31,8 @@ export type OpenOrderSummary = {
   remainingItemLines: number;
   totalAmount: number;
   kotNumbers?: number[];
+  /** Task 377: the bill behind a row of the bills history. */
+  billId?: string;
 };
 
 type OpenOrderRow = OpenOrder & {
@@ -160,6 +162,9 @@ type BillLedgerRow = {
   total_amount: number | null;
   discount_amount: number | null;
   created_at: string;
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
+  cancellation_reason?: string | null;
 };
 
 type BillItemPreviewRow = {
@@ -389,6 +394,9 @@ export async function getOrders(
           invoice_number: b.invoice_number,
           payment_method: resolvedPaymentMethod,
           discount_amount: b.discount_amount,
+          cancelled_at: b.cancelled_at ?? null,
+          cancelled_by: b.cancelled_by ?? null,
+          cancellation_reason: b.cancellation_reason ?? null,
         };
 
         return {
@@ -399,6 +407,7 @@ export async function getOrders(
           remainingItemLines,
           totalAmount: subtotal,
           kotNumbers: [],
+          billId: b.id,
         };
       });
 

@@ -62,7 +62,7 @@ export function EntryHistory({ type, top, emptyTitle }: { type: HistoryType; top
     return () => { current = false; };
   }, [type, range, data.loadedAt]);
 
-  const days = useMemo(() => entryDays((entries ?? []).filter((e) => matchesSearch(query, describe(e, data.itemsById).search, e.note ?? '', e.created_by)), [type]), [entries, query, data.itemsById, type]);
+  const days = useMemo(() => entryDays((entries ?? []).filter((e) => matchesSearch(query, describe(e, data.itemsById).search, e.note ?? '', e.memo ?? '', e.created_by)), [type]), [entries, query, data.itemsById, type]);
   const open = openId ? entries?.find((e) => e.id === openId) ?? null : null;
   const mayPick = (e: KitchenEntry): boolean => access.isOwner || (access.canFix(e) && !access.isLocked(e.entry_date));
   const toggle = (id: string): void => setPicked((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next; });
@@ -96,7 +96,7 @@ export function EntryHistory({ type, top, emptyTitle }: { type: HistoryType; top
                 {totals ? <Text className="text-text-secondary" style={{ fontSize: 12, fontWeight: '700', paddingBottom: 2 }}>{totals}</Text> : null}
                 {day.entries.map((e) => {
                   const d = describe(e, data.itemsById);
-                  const subtitle = [e.replaces_id ? 'Edited' : '', d.detail, e.created_by, enteredNote(e), e.note ?? ''].filter(Boolean).join(' · ');
+                  const subtitle = [e.replaces_id ? 'Edited' : '', d.detail, e.created_by, enteredNote(e), e.note ?? '', e.memo ?? ''].filter(Boolean).join(' · ');
                   const allowed = mayPick(e);
                   const label = `${d.title}, ${d.right ?? ''}, ${formatDayLabel(day.date)}`;
                   const row = <Row title={d.title} subtitle={subtitle} right={d.right} tone={d.rising ? 'in' : 'neutral'} accessibilityLabel={label} onPress={() => { if (!picking) setOpenId(e.id); else if (allowed) toggle(e.id); }} />;

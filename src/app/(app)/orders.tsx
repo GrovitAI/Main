@@ -1,4 +1,6 @@
-import { ownHover } from '@/lib/pos/web-hover';
+import { hoverLink, ownHover } from '@/lib/pos/web-hover';
+import { CancelBillModal } from '@/components/pos/CancelBillModal';
+import { cancelledNote, cancelSettledBill } from '@/lib/pos/bill-cancel-service';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Modal, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { Text, TextInput } from '@/components/ui/Typography';
@@ -226,6 +228,9 @@ export default function OrdersScreen() {
 
   // ── Settlement state ────────────────────────────────────────────────────────
   const [settlingOrder, setSettlingOrder] = useState<OpenOrderSummary | null>(null);
+  // Task 377: only an owner can cancel a settled bill; the reason sheet opens after the bill's detail closes.
+  const isOwner = session?.role === 'owner';
+  const [cancelling, setCancelling] = useState<{ billId: string; invoice: string } | null>(null);
   const [isSettlingMutating, setIsSettlingMutating] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -561,6 +566,24 @@ export default function OrdersScreen() {
     }
   }, [viewingSummary, viewingItems, viewingOrder, showToast]);
 
+  const requestCancelBill = useCallback((summary: OpenOrderSummary | undefined) => {
+    if (!summary?.billId) return;
+    setCancelling({ billId: summary.billId, invoice: summary.order.invoice_number ?? 'bill' });
+    closeViewModal();
+  }, [closeViewModal]);
+
+  const confirmCancelBill = useCallback(async (reason: string): Promise<string | null> => {
+    if (!cancelling) return 'Unable to cancel the bill.';
+    const res = await cancelSettledBill(cancelling.billId, reason);
+    if (res.error) return res.error;
+    const invoice = cancelling.invoice;
+    setCancelling(null);
+    showToast(`${invoice} cancelled`);
+    void loadOrders(true);
+    void useOrdersStore.getState().loadOrders();
+    return null;
+  }, [cancelling, showToast, loadOrders]);
+
   const handleReprintPreviousBill = useCallback(() => {
     if (!viewingSummary) return;
     requestApproval({
@@ -713,6 +736,7 @@ export default function OrdersScreen() {
   if (isPhone) {
     const selectedSummary = summaries.find((s) => s.order.id === viewingOrderId);
     return (
+      <>
       <PhoneOrdersScreen
         onMenuPress={() => {}}
         activeTab={activeTab === 'active' ? 'Active' : 'History'}
@@ -788,6 +812,7 @@ export default function OrdersScreen() {
           status: toDisplayStatus(selectedSummary.order.status),
           timestamp: selectedSummary.order.created_at,
           total: selectedSummary.totalAmount || 0,
+          cancelledNote: selectedSummary.order.status === 'cancelled' ? cancelledNote(selectedSummary.order.cancelled_by, selectedSummary.order.cancelled_at, selectedSummary.order.cancellation_reason) : null,
           items: viewingItems.map((vi) => ({
             id: vi.name,
             name: vi.name,
@@ -814,7 +839,10 @@ export default function OrdersScreen() {
         onReprint={() => {
           void handleReprintPreviousBill();
         }}
+        onCancelBill={isOwner ? (order) => requestCancelBill(summaries.find((x) => x.order.id === order.id) ?? historySummaries.find((x) => x.order.id === order.id)) : undefined}
       />
+      <CancelBillModal visible={cancelling !== null} invoice={cancelling?.invoice ?? ''} onClose={() => setCancelling(null)} onConfirm={confirmCancelBill} />
+      </>
     );
   }
 
@@ -1834,8 +1862,11 @@ export default function OrdersScreen() {
 
               // Paid / Completed / Cancelled (Read-only)
               const showReprint = status === 'paid' || status === 'completed';
+              const note = status === 'cancelled' ? cancelledNote(viewingSummary.order.cancelled_by, viewingSummary.order.cancelled_at, viewingSummary.order.cancellation_reason) : null;
+              const canCancel = isOwner && status === 'paid' && !!viewingSummary.billId;
               return (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
+                  {note ? <Text style={{ width: '100%', fontSize: 12.5, fontWeight: '600', color: '#B91C1C' }}>{note}</Text> : null}
                   <Pressable {...ownHover}
                     accessibilityRole="button"
                     accessibilityLabel="Close"
@@ -1880,12 +1911,24 @@ export default function OrdersScreen() {
                       </LinearGradient>
                     </Pressable>
                   )}
+                  {canCancel && (
+                    <Pressable {...hoverLink}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cancel bill"
+                      onPress={() => requestCancelBill(viewingSummary)}
+                      style={{ width: '100%', minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#B91C1C' }}>Cancel bill</Text>
+                    </Pressable>
+                  )}
                 </View>
               );
             })()}
           </Pressable>
         </Pressable>
       </Modal>
+
+      <CancelBillModal visible={cancelling !== null} invoice={cancelling?.invoice ?? ''} onClose={() => setCancelling(null)} onConfirm={confirmCancelBill} />
 
       {/* Settle Bill Confirmation overlay (direct DB settlement, no active cart state mutation) */}
       {settlingOrder && (

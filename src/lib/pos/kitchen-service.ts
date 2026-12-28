@@ -95,7 +95,7 @@ const ITEM_COLUMNS_BEFORE_CATALOG = 'id, name, item_kind, unit, sell_price_paise
 const ITEM_COLUMNS_BEFORE_COST = 'id, name, item_kind, unit, sell_price_paise, stock, is_active, updated_at';
 const PARTY_COLUMNS = 'id, kind, name, phone, is_active, opening_paise, purchase_category_id';
 const ENTRY_COLUMNS =
-  'id, type, entry_date, party_id, item_id, qty, from_qty, amount_paise, paid, mode, category, purchase_category_id, purchase_category_name, note, created_by, created_by_id, created_at, voided_at, voided_by, void_reason, replaces_id, particular_id, category_id, subcategory, qty_unit, route_party_id, route_dir, roster_id, lines:kitchen_entry_lines(id, item_id, qty, price_paise, line_paise)';
+  'id, type, entry_date, party_id, item_id, qty, from_qty, amount_paise, paid, mode, category, purchase_category_id, purchase_category_name, note, memo, created_by, created_by_id, created_at, voided_at, voided_by, void_reason, replaces_id, particular_id, category_id, subcategory, qty_unit, route_party_id, route_dir, roster_id, lines:kitchen_entry_lines(id, item_id, qty, price_paise, line_paise)';
 
 const UNITS: readonly KitchenUnit[] = ['kg', 'L', 'pcs'];
 const TYPES: readonly KitchenEntryType[] = ['sent', 'received', 'bought', 'paid', 'spent', 'made', 'count', 'issued', 'carried'];
@@ -160,6 +160,7 @@ function mapEntry(row: Record<string, unknown>): KitchenEntry {
     mode,
     category: toStringOrNull(row.category),
     note: toStringOrNull(row.note),
+    memo: toStringOrNull(row.memo),
     created_by: String(row.created_by ?? 'Staff'),
     created_by_id: toStringOrNull(row.created_by_id),
     created_at: String(row.created_at ?? ''),
@@ -553,6 +554,7 @@ function entryPayload(input: PostEntryInput): Record<string, unknown> {
       payload.amount_paise = toPaise(input.amount);
       payload.mode = input.mode;
       payload.category = input.category;
+      payload.memo = input.memo?.trim() || null;
       // Task 313: Pay later names the vendor; the database keeps no mode for it.
       if (input.paid === false) {
         payload.paid = false;
