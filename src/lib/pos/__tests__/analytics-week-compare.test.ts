@@ -24,8 +24,14 @@ describe('one day compares with the same weekday last week (task 368)', () => {
   });
 
   it('names the day: last Tuesday (8 Dec)', () => {
+    // The label leaves the year off only inside the current year, so the test pins its own date.
+    jest.useFakeTimers({ now: new Date(2026, 11, 20) });
+    try {
+      expect(compareLabel(previousFilters({ startDate: '2026-12-09', endDate: '2026-12-15' }))).toBe('2–8 Dec');
+    } finally {
+      jest.useRealTimers();
+    }
     expect(compareLabel(previousFilters({ startDate: '2026-12-15', endDate: '2026-12-15' }))).toBe('last Tuesday (8 Dec)');
-    expect(compareLabel(previousFilters({ startDate: '2026-12-09', endDate: '2026-12-15' }))).toBe('2–8 Dec');
     expect(compareLabel(null)).toBeNull();
   });
 

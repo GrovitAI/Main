@@ -10,6 +10,7 @@ import {
   finishedCountMissing,
   countedOnDay,
   entryBrief,
+  enteredNote,
   statementLine,
   itemMoveDays,
   stockUnitValue,
@@ -184,6 +185,16 @@ describe('pending from earlier and pay later expenses (task 313)', () => {
     expect(typeLabel('carried')).toBe('Pending from earlier');
     expect(entryHeadline(carriedBranch, { party: 'Egmore' })).toBe('Pending from earlier · Egmore');
     expect(entrySubline(rentLater, items, { party: 'Landlord' })).toBe('pay later · Landlord');
+  });
+});
+
+describe('when an entry was keyed in (task 382)', () => {
+  it('gives the time on its own day and the day with the time otherwise', () => {
+    const created = new Date(2026, 11, 31, 16, 12).toISOString();
+    expect(enteredNote({ entry_date: '2026-12-31', created_at: created })).toMatch(/4:12/);
+    const later = enteredNote({ entry_date: '2026-12-30', created_at: created });
+    expect(later).toMatch(/^Entered 31 Dec, /);
+    expect(later).toMatch(/4:12/);
   });
 });
 
