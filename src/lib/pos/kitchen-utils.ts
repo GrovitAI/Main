@@ -636,12 +636,12 @@ export function countedOnDay(entries: readonly KitchenEntry[], date: string): Ma
   return new Map([...out].map(([id, c]) => [id, c.qty]));
 }
 
-/** When an entry was keyed in, short: the time on the day it happened, otherwise the day it was entered. */
+/** When an entry was keyed in, short: the time on the day it happened, otherwise the day and time it was entered. */
 export function enteredNote(e: Pick<KitchenEntry, 'entry_date' | 'created_at'>): string {
   const d = new Date(e.created_at);
   if (Number.isNaN(d.getTime())) return '';
   if (localDateKey(d) === e.entry_date) return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
-  return `Entered ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+  return `Entered ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
 }
 
 /** Task 303: an entry's line in a list: many items say how many, then their names; the rest as before. */
