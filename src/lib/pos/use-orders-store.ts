@@ -41,6 +41,7 @@ import { getBusinessDayBounds } from './reporting-utils';
 import { shouldRefreshSummaries, type SummariesMarker } from './orders-refresh-utils';
 import { supabase } from './supabase';
 import { printerService } from './printer-service';
+import { logBillReprint } from './reprint-log-service';
 
 type OrdersState = {
   orders: OpenOrder[];
@@ -1330,7 +1331,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
       snapshot.activeOrderItems.map((item) => ({ id: item.id, qty: item.qty, price: item.price ?? 0 })),
       { discountType, discountValue },
     );
-    return printerService.reprintBill({
+    const reprinted = await printerService.reprintBill({
       orderName: activeOrder.order_name,
       invoiceNumber: activeOrder.invoice_number,
       items: snapshot.activeOrderItems,
@@ -1342,6 +1343,8 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
       customer: { name: activeOrder.customer_name ?? null, phone: activeOrder.customer_phone ?? null, table: activeOrder.table_label ?? null },
       paymentMethod: activeOrder.payment_method ?? null,
     });
+    void logBillReprint({ referenceType: 'order', referenceId: activeOrder.id, label: activeOrder.invoice_number ?? activeOrder.order_name, result: reprinted });
+    return reprinted;
   },
 
   saveAndPrint: async () => {

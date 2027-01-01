@@ -1,6 +1,7 @@
 import { hoverLink, ownHover } from '@/lib/pos/web-hover';
 import { CancelBillModal } from '@/components/pos/CancelBillModal';
 import { cancelledNote, cancelSettledBill } from '@/lib/pos/bill-cancel-service';
+import { logBillReprint } from '@/lib/pos/reprint-log-service';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Modal, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { Text, TextInput } from '@/components/ui/Typography';
@@ -555,6 +556,7 @@ export default function OrdersScreen() {
         customer: { name: order?.customer_name ?? null, phone: order?.customer_phone ?? null, table: order?.table_label ?? null },
         paymentMethod: bill.payment_method ?? null,
       });
+      void logBillReprint({ referenceType: 'bill', referenceId: viewingSummary.billId, label: bill.invoice_number, result: printResult });
       if (printResult.success) {
         showToast('Bill reprinted successfully.');
       } else {
